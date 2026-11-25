@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Homebound: Orbital Salvager</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- MAIN MENU VIEW -->
+    <main class="view active menu-view" id="menuView">
+      <canvas id="menuStarsCanvas" class="menu-stars-canvas" aria-hidden="true"></canvas>
+      <button class="btn btn-ghost btn-sm menu-mute-btn" id="btnMenuMute" title="Sesi Aç/Kapat"></button>
+      <div class="menu-card">
+        <div class="menu-badge"><span data-icon="radar" data-size="13"></span><span>DERİN UZAY KURTARMA PROTOKOLÜ // MK.V</span></div>
+        <h1 class="menu-title">HOMEBOUND<span>ORBITAL SALVAGER</span></h1>
+        <p class="menu-tagline">
+          Üç gezegenin çekirdeğinden nadir madenler, yörüngesinden kayıp gemi teknolojileri çıkar;
+          kancanı, kalkanlarını ve yeteneklerini geliştirerek Eve Dönüş Hiper-Sıçramasını başlat.
+        </p>
+
+        <div class="menu-save-info hidden" id="menuSaveInfo"></div>
+
+        <div class="menu-actions">
+          <button class="btn btn-menu-continue" id="btnMenuContinue" disabled></button>
+          <button class="btn btn-menu-new" id="btnMenuNewGame"><span data-icon="plus" data-size="15"></span><span>Yeni Oyun</span></button>
+          <button class="btn btn-menu-sandbox" id="btnMenuSandbox"><span data-icon="flask" data-size="15"></span><span>Serbest Mod (Test)</span></button>
+          <button class="btn btn-menu-badges" id="btnMenuBadges"></button>
+        </div>
+
+        <div class="menu-footer-hints">
+          <span><kbd>SPACE</kbd> / <kbd>DOKUN</kbd> Kanca</span>
+          <span><kbd>Q</kbd> Zaman Bükücü</span>
+          <span><kbd>E</kbd> Manyetik Darbe</span>
+          <span><kbd>ESC</kbd> / <kbd>P</kbd> Durdur</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Top Telemetry Bar (Visible in Hangar only) -->
+    <header class="topbar hidden" id="appTopbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">HOMEBOUND: <span>ORBITAL SALVAGER</span></h1>
+            <span class="sandbox-badge hidden" id="sandboxBadgeHangar"><span data-icon="flask" data-size="12"></span><span>SANDBOX MODU</span></span>
+          </div>
+          <div class="brand-sub" id="activePlanetLabel">1. AETHEL // Terk Edilmiş Maden Kolonisi</div>
+        </div>
+      </div>
+
+      <div class="inventory-strip" id="inventoryStrip" aria-label="Malzeme Envanteri"></div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" id="btnHangarBadges" title="Görev Rozetleri"></button>
+        <button class="btn btn-ghost btn-sm" id="btnMainMenu" title="Ana Menüye Dön"><span data-icon="home" data-size="14"></span><span>Menü</span></button>
+        <button class="btn btn-ghost btn-sm" id="btnMute" title="Sesi Aç/Kapat"></button>
+        <button class="btn btn-danger-ghost btn-sm" id="btnReset" title="Tüm ilerlemeyi sıfırla"><span data-icon="reset" data-size="14"></span><span>Sıfırla</span></button>
+      </div>
+    </header>
+
+    <!-- HANGAR VIEW -->
+    <main class="view" id="hangarView">
+      <!-- SANDBOX ONLY TOOLBAR -->
+      <section class="sandbox-toolbar hidden" id="sandboxToolbar">
+        <div class="sandbox-toolbar-info">
+          <span class="sandbox-badge"><span data-icon="flask" data-size="12"></span><span>SANDBOX MODU</span></span>
+          <span>Hikaye kaydına dokunulmaz (izole RAM oturumu // Rozetler kapalı)</span>
+        </div>
+        <div class="sandbox-toolbar-actions">
+          <button class="btn btn-sm btn-ghost" id="btnSandboxResetAll"><span data-icon="reset" data-size="13"></span><span>Hepsini Sıfırla</span></button>
+          <button class="btn btn-sm btn-primary" id="btnSandboxMaxAll"><span data-icon="bolt" data-size="13"></span><span>Hepsini Maksimum Yap</span></button>
+          <button class="btn btn-sm btn-build" id="btnSandboxTestWarp"><span data-icon="rocket" data-size="13"></span><span>Warp &amp; Finali Test Et</span></button>
+        </div>
+      </section>
+
+      <section class="launch-bar">
+        <div class="launch-intro">
+          <div class="eyebrow" id="launchPlanetBadge">AKTİF GEZEGEN: AETHEL</div>
+          <p class="launch-desc" id="launchPlanetDesc"></p>
+        </div>
+        <div class="launch-buttons">
+          <button class="launch-card launch-core" id="btnLaunchCore">
+            <div class="launch-icon"><span data-icon="arrowDown" data-size="20"></span></div>
+            <div class="launch-meta">
+              <div class="launch-title">Çekirdek Aşaması (Aşağıya)</div>
+              <div class="launch-sub" id="coreLaunchSub">45 sn // Yalnızca Çekirdek madenleri</div>
+            </div>
+            <span class="launch-cta">BAŞLAT</span>
+          </button>
+
+          <button class="launch-card launch-orbit" id="btnLaunchOrbit">
+            <div class="launch-icon"><span data-icon="arrowUp" data-size="20"></span></div>
+            <div class="launch-meta">
+              <div class="launch-title">Yörünge Aşaması (Yukarıya)</div>
+              <div class="launch-sub" id="orbitLaunchSub">45 sn // Yalnızca Yörünge teknolojileri</div>
+            </div>
+            <span class="launch-cta">BAŞLAT</span>
+          </button>
+        </div>
+      </section>
+
+      <nav class="hangar-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="shipyard" role="tab"><span data-icon="rocket" data-size="15"></span><span>Gemi İnşası</span></button>
+        <button class="tab-btn" data-tab="upgrades" role="tab"><span data-icon="claw" data-size="15"></span><span>Yükseltmeler &amp; Yetenekler</span></button>
+        <button class="tab-btn" data-tab="refinery" role="tab"><span data-icon="refinery" data-size="15"></span><span>Rafineri &amp; Atölye</span></button>
+        <button class="tab-btn" data-tab="starmap" role="tab"><span data-icon="compass" data-size="15"></span><span>Yıldız Haritası</span></button>
+      </nav>
+
+      <!-- Tab 1: Shipyard -->
+      <section class="tab-panel active" id="tab-shipyard">
+        <div class="shipyard-grid">
+          <div class="panel blueprint-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="shipTitle">Kaçış Kapsülü (Mk.I)</h2>
+                <p class="panel-sub" id="shipDesc"></p>
+              </div>
+              <div class="ship-switcher">
+                <button class="pill-btn active" data-ship="mk1" id="btnSelectMk1">Mk.I Kapsül</button>
+                <button class="pill-btn" data-ship="mk2" id="btnSelectMk2">Mk.II Mekik</button>
+                <button class="pill-btn" data-ship="mk3" id="btnSelectMk3">Mk.III Hiper</button>
+              </div>
+            </div>
+            <div class="blueprint-stage" id="shipBlueprintContainer"></div>
+            <div class="blueprint-footer" id="shipStatusFooter"></div>
+          </div>
+
+          <div class="panel stages-panel">
+            <div class="panel-header">
+              <h2>İnşa Aşamaları</h2>
+              <span class="badge" id="shipProgressBadge">0 / 3</span>
+            </div>
+            <div class="stage-list" id="shipStageList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Upgrades & 3-Level Abilities -->
+      <section class="tab-panel" id="tab-upgrades">
+        <div class="section-heading"><span data-icon="claw" data-size="14"></span><span>Kanca, Vinç &amp; Çevresel Kalkan Yükseltmeleri (Çekirdek Ağırlıklı)</span></div>
+        <div class="upgrades-grid" id="upgradesGrid"></div>
+
+        <div class="section-heading section-heading-spaced"><span data-icon="bolt" data-size="14"></span><span>3 Seviyeli Aktif Yetenekler &amp; Pasif Sinerjiler</span></div>
+        <div class="upgrades-grid" id="abilitiesGrid"></div>
+      </section>
+
+      <!-- Tab 3: Refinery & Workshop -->
+      <section class="tab-panel" id="tab-refinery">
+        <div class="refinery-layout">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Malzeme Rafinerisi (Dönüştürme &amp; Sentez)</h2>
+                <p class="panel-sub">Fazla ortak malzemeleri dönüştür veya seçili gezegenin özel elementini sentezle.</p>
+              </div>
+              <span class="badge" id="refineryPlanetBadge">AETHEL</span>
+            </div>
+            <div class="refinery-grid" id="refineryRecipesGrid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Atölye // Sarf Malzemeleri</h2>
+                <p class="panel-sub">Tehlikeli turlar için tek kullanımlık güvenlik ekipmanı üret.</p>
+              </div>
+              <span class="badge" id="kitStockBadge">Stok: 0 / 3</span>
+            </div>
+            <div id="workshopKitContainer"></div>
+          </div>
+        </div>
+
+        <div class="panel dismantle-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="icon-inline"><span data-icon="recycle" data-size="16"></span><span>Parçalama (Geri Dönüşüm)</span></h2>
+              <p class="panel-sub">Fazla bulunan nadir gezegen elementlerini temel kaynaklara (Titanyum &amp; Hurda Devre) ayrıştır.</p>
+            </div>
+            <span class="badge badge-amber">NADİR -> ORTAK</span>
+          </div>
+          <div class="refinery-grid" id="dismantleRecipesGrid"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: 3-Planet Star Map -->
+      <section class="tab-panel" id="tab-starmap">
+        <div class="panel starmap-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Yıldız Haritası (3 Gezegen + Eve Dönüş)</h2>
+              <p class="panel-sub">Açık olan gezegenler arasında istediğin zaman geçiş yapıp gelişmiş kancanla eksik elementleri hızla toplayabilirsin.</p>
+            </div>
+          </div>
+          <div class="starmap-canvas-wrap" id="starMapContainer"></div>
+          <div class="planet-cards-grid" id="planetCardsGrid"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FULL-VIEWPORT MISSION VIEW (100vw x 100vh) -->
+    <main class="view mission-fullscreen" id="missionView">
+      <!-- Fixed Top HUD Strip with GIANT CENTERED TIMER -->
+      <header class="mission-hud-top">
+        <div class="hud-top-left">
+          <div class="hud-chip">
+            <span class="hud-label" id="hudPlanetPhase">AETHEL // ÇEKİRDEK</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-k">PENÇE</span>
+            <span class="hud-v" id="hudClawCapacity">0 / 1</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-k">KALAN</span>
+            <span class="hud-v" id="hudRemainingItems">11</span>
+          </div>
+          <div class="hud-buffs-row" id="hudBuffsRow">
+            <div class="buff-pill buff-thermal hidden" id="buffThermalMemory" title="Termal Hafıza: Tehlike barı %50 yavaş dolar">
+              <span data-icon="snowflake" data-size="12"></span><span data-icon="flame" data-size="12"></span><strong id="buffThermalTime">10.0s</strong>
+            </div>
+            <div class="buff-pill buff-overcharge hidden" id="buffOvercharge" title="Aşırı Şarjlı QTE: +%40 fırlatma hızı">
+              <span data-icon="bolt" data-size="12"></span><strong id="buffOverchargeCount">2</strong>x
+            </div>
+            <div class="buff-pill buff-kit hidden" id="buffRepairKit" title="Acil Tamir Kiti">
+              <span data-icon="wrench" data-size="12"></span><strong id="buffRepairKitCount">1</strong>
+            </div>
+            <div class="buff-pill buff-armor hidden" id="buffBlastArmor" title="Patlama Kalkanı Sv.3: 1x Mayın Zırhı">
+              <span data-icon="shield" data-size="12"></span><span>Zırh:</span><strong id="buffBlastArmorCount">1</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- GIANT TOP-CENTER TIMER -->
+        <div class="hud-timer-center">
+          <div class="timer-chip-hero" id="hudTimerChip">
+            <span class="timer-hero-val" id="hudTimerValue">45.0s</span>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <span class="sandbox-badge sandbox-badge-sm hidden" id="sandboxBadgeMission"><span data-icon="flask" data-size="11"></span><span>SANDBOX MODU</span></span>
+          <button class="btn btn-sm btn-ghost btn-mission-mute" id="btnMissionMute" title="Sesi Aç/Kapat"></button>
+          <button class="btn btn-sm btn-pause" id="btnPauseMission" title="Oyunu Durdur (Esc veya P)"><span data-icon="pause" data-size="13"></span><span>Durdur</span> <kbd>ESC</kbd></button>
+        </div>
+      </header>
+
+      <!-- Wide Playable Canvas Viewport -->
+      <div class="mission-canvas-wrap" id="missionCanvasWrap">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- RIGHT PANEL LIVE HUD: Gemi İnşa Takibi -->
+        <aside class="hud-ship-tracker" id="hudShipTracker" aria-live="polite">
+          <div class="tracker-header">
+            <span class="tracker-dot"></span>
+            <span>GEMİ İNŞA TAKİBİ</span>
+          </div>
+          <div class="tracker-target" id="trackerTargetName">Kaçış Kapsülü (Mk.I)</div>
+          <div class="tracker-stage" id="trackerStageName">Aşama 1/3: Kapsül İskeleti</div>
+          <div class="tracker-list" id="trackerMaterialList"></div>
+          <div class="tracker-ready hidden" id="trackerReadyBadge"></div>
+        </aside>
+
+        <!-- 3-IN-1 PAUSE MENU OVERLAY -->
+        <div class="qte-overlay hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-label="Oyun Durduruldu">
+          <div class="pause-card">
+            <div class="pause-badge"><span data-icon="pause" data-size="13"></span><span>OYUN DURDURULDU</span></div>
+            <h3 class="pause-title">DURAKLATMA MENÜSÜ</h3>
+            <p class="pause-sub">Sayaç, kanca ve yörünge hareketleri donduruldu. <kbd>ESC</kbd> veya <kbd>P</kbd> ile devam edebilirsin.</p>
+
+            <div class="pause-actions" id="pauseMainActions">
+              <button class="btn btn-build btn-lg" id="btnPauseResume"><span data-icon="play" data-size="15"></span><span>Devam Et</span></button>
+              <button class="btn btn-primary btn-lg" id="btnPauseHangar" disabled></button>
+              <button class="btn btn-abort btn-lg" id="btnPauseAbort"><span data-icon="close" data-size="15"></span><span>Turu İptal Et / Ana Menü</span></button>
+            </div>
+
+            <div class="abort-confirm hidden" id="pauseAbortConfirm">
+              <div class="abort-warn-text">
+                <strong>Dikkat:</strong> Bu turda toplanan tüm malzemeler iptal edilecek ve kaydedilmeden Ana Menüye dönülecek!
+              </div>
+              <div class="abort-confirm-btns">
+                <button class="btn btn-ghost" id="btnAbortCancel">Vazgeç</button>
+                <button class="btn btn-abort-confirm" id="btnAbortConfirm">Evet, Turu İptal Et</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- QTE HOOK REPAIR OVERLAY -->
+        <div class="qte-overlay hidden" id="qteOverlay" role="dialog" aria-modal="true" aria-label="QTE Kanca Tamiri">
+          <div class="qte-card">
+            <div class="qte-alarm-tag" id="qteAlarmTag">KANCA KIRILDI!</div>
+            <h3 class="qte-title">ACİL KANCA TAMİRİ (QTE)</h3>
+            <p class="qte-sub">Bölüm süresi donduruldu! İmleci <strong>hedef alandayken</strong> <kbd>SPACE</kbd> veya dokunarak durdur; ardından süre akarken makine altında tamir başlar.</p>
+
+            <div class="qte-bar-wrap" id="qteBarWrap">
+              <div class="qte-bar-track">
+                <div class="qte-green-zone" id="qteGreenZone"></div>
+                <div class="qte-cursor" id="qteCursor"></div>
+              </div>
+            </div>
+
+            <div class="qte-insufficient-warn hidden" id="qteInsufficientWarn"></div>
+
+            <div class="qte-rules">
+              <div class="qte-rule good">Başarılı: <strong>1 sn</strong> Canlı Tamir // %50 Maliyet</div>
+              <div class="qte-rule bad">Hata: <strong>3 sn</strong> Canlı Ceza // Tam Maliyet</div>
+            </div>
+
+            <button class="btn btn-qte" id="btnQteStop">DURDUR [SPACE]</button>
+          </div>
+        </div>
+
+        <!-- ZONE CLEARED CENTERED OVERLAY -->
+        <div class="qte-overlay hidden" id="zoneClearedOverlay" role="dialog" aria-modal="true" aria-label="Bölge Temizlendi">
+          <div class="zone-cleared-card">
+            <div class="zone-cleared-badge"><span data-icon="check" data-size="13"></span><span>BÖLGE TAMAMLANDI</span></div>
+            <h3 class="zone-cleared-title">Bölge Temizlendi — Tüm Malzemeler Toplandı</h3>
+            <p class="zone-cleared-sub" id="zoneClearedSub">Bölüm süresi durduruldu. Toplanan tüm kaynaklar envanterine aktarıldı.</p>
+            <div class="modal-loot zone-cleared-loot" id="zoneClearedLoot"></div>
+            <button class="btn btn-build btn-lg" id="btnZoneClearedReturn"><span data-icon="home" data-size="15"></span><span>Hangara Dön</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fixed Bottom HUD Strip -->
+      <footer class="mission-hud-bottom">
+        <div class="bottom-hud-energy">
+          <div class="energy-head">
+            <span class="energy-title"><span data-icon="bolt" data-size="13"></span><span>ENERJİ</span> <small>(Hurda +20)</small></span>
+            <span class="energy-val" id="hudEnergyVal">25 / 100</span>
+          </div>
+          <div class="energy-track">
+            <div class="energy-fill" id="hudEnergyFill" style="width:25%"></div>
+          </div>
+        </div>
+
+        <div class="bottom-hud-skills">
+          <button class="ability-btn locked" id="btnSkillQ" type="button" title="Q — Zaman Bükücü: Yörünge enkazlarını ve Çekirdek salınımını yavaşlatır">
+            <span class="ab-key">Q</span>
+            <span data-icon="clock" data-size="13"></span>
+            <span class="ab-name" id="skillQLabel">Zaman Bükücü</span>
+            <span class="ab-cost" id="skillQCost">40 E</span>
+          </button>
+          <button class="ability-btn locked" id="btnSkillE" type="button" title="E — Manyetik Darbe: Yalnızca metalik parça ve enkazları çeker (kristalleri etkilemez)">
+            <span class="ab-key">E</span>
+            <span data-icon="magnet" data-size="13"></span>
+            <span class="ab-name" id="skillELabel">Manyetik Darbe</span>
+            <span class="ab-cost" id="skillECost">35 E</span>
+          </button>
+          <span class="bottom-controls-hint"><kbd>SPACE</kbd>/<kbd>TIK</kbd> Kanca</span>
+        </div>
+
+        <div class="bottom-hud-hazard" id="hudHazardBox">
+          <div class="hazard-head">
+            <span class="hazard-title" id="hudHazardTitle">ATMOSFER STABİL</span>
+            <span class="hazard-pct" id="hudHazardPct">GÜVENLİ</span>
+          </div>
+          <div class="hazard-track">
+            <div class="hazard-fill" id="hudHazardFill"></div>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- HYPER-WARP TRANSITION OVERLAY -->
+    <div class="warp-overlay hidden" id="warpOverlay" aria-live="polite">
+      <canvas id="warpCanvas" class="warp-canvas"></canvas>
+      <div class="warp-caption">
+        <div class="warp-eyebrow"><span data-icon="bolt" data-size="13"></span><span>HİPER-SIÇRAMA MOTORU DEVREDE</span></div>
+        <h2 class="warp-title" id="warpTitle">2. GEZEGEN: CRYO-PYRE</h2>
+        <p class="warp-sub" id="warpSubtitle">Yörüngeye yaklaşılıyor...</p>
+      </div>
+    </div>
+
+    <!-- HOMEBOUND (EVE DÖNÜŞ) FINALE SCREEN -->
+    <div class="modal-backdrop hidden" id="finaleOverlay" role="dialog" aria-modal="true" aria-label="Eve Dönüş Finali">
+      <div class="finale-card">
+        <div class="finale-badge"><span data-icon="check" data-size="13"></span><span>HİPER-SIÇRAMA TAMAMLANDI // EVE HOŞ GELDİN</span></div>
+        <h2 class="finale-title">EVE DÖNÜŞ BAŞARILDI!</h2>
+        <p class="finale-story">
+          Aethel'in terk edilmiş madenlerinden, Cryo-Pyre'ın dondurucu yörüngesi ve lav denizlerinden,
+          Aegis-7'nin mayınlı savaş enkazından sağ çıktın. <strong>Hiper-Sıçrama Gemisi (Mk.III)</strong>
+          atmosfere süzülürken ufukta evinin mavi ışıkları beliriyor — sonunda ailene ve yuvana kavuştun.
+        </p>
+        <div class="finale-stats" id="finaleStatsGrid"></div>
+        <div class="finale-actions">
+          <button class="btn btn-build btn-lg" id="btnFinaleContinue"><span data-icon="rocket" data-size="15"></span><span>Oyuna Devam Et</span></button>
+          <button class="btn btn-ghost btn-lg btn-with-icon" id="btnFinaleMenu"><span data-icon="home" data-size="15"></span><span>Ana Menü</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ATMOSPHERIC FAMILY RADIO SIGNAL BOX (Non-blocking) -->
+    <aside class="radio-signal-box hidden" id="radioSignalBox" aria-live="polite">
+      <div class="radio-signal-head">
+        <span class="radio-wave-dot"></span>
+        <span class="radio-signal-title"><span data-icon="radar" data-size="13"></span><span>GELEN SİNYAL</span></span>
+        <span class="radio-signal-freq" id="radioSignalFreq">114.2 MHz</span>
+      </div>
+      <p class="radio-signal-text" id="radioSignalText"></p>
+    </aside>
+
+    <!-- ACHIEVEMENT / BADGE TOAST (Top-Right 3s) -->
+    <aside class="badge-toast hidden" id="badgeToast" aria-live="polite">
+      <div class="badge-toast-icon" id="badgeToastIcon"></div>
+      <div class="badge-toast-body">
+        <div class="badge-toast-eyebrow">ROZET KAZANILDI</div>
+        <div class="badge-toast-name" id="badgeToastName">Üçlü Avcı</div>
+      </div>
+    </aside>
+
+    <!-- BADGES MODAL -->
+    <div class="modal-backdrop hidden" id="badgesModal" role="dialog" aria-modal="true" aria-label="Görev Rozetleri">
+      <div class="modal-card badges-modal-card">
+        <div class="badges-modal-head">
+          <div>
+            <div class="modal-eyebrow">BAŞARIM KOLEKSİYONU</div>
+            <h2 class="modal-title icon-inline"><span data-icon="trophy" data-size="18"></span><span>Görev Rozetleri</span></h2>
+          </div>
+          <span class="badge" id="badgesCountBadge">0 / 6</span>
+        </div>
+        <p class="modal-body">Rozetler yalnızca Hikaye Modu'nda kazanılır ve kalıcı olarak saklanır.</p>
+        <div class="badges-grid" id="badgesGrid"></div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="btnBadgesClose">Kapat</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GENERAL MODAL -->
+    <div class="modal-backdrop hidden" id="modalBackdrop">
+      <div class="modal-card">
+        <div class="modal-eyebrow" id="modalEyebrow">SEFER RAPORU</div>
+        <h2 class="modal-title" id="modalTitle">Sefer Tamamlandı</h2>
+        <p class="modal-body" id="modalBody"></p>
+        <div class="modal-loot" id="modalLoot"></div>
+        <div class="modal-actions" id="modalActions">
+          <button class="btn btn-primary" id="btnModalClose">Hangara Dön</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/shipSvg.js"></script>
+  <script src="js/warp.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

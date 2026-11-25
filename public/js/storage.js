@@ -1,0 +1,269 @@
+// Homebound: Orbital Salvager — Versioned localStorage Persistence (v4) with Deep Merge, Separate Mute & Permanent Badges
+
+window.GameStorage = (() => {
+  const STORAGE_KEY = 'homebound_orbital_salvager_v1';
+  const MUTE_KEY = 'homebound_orbital_salvager_muted';
+  const BADGES_KEY = 'homebound_orbital_salvager_badges';
+  const SAVE_VERSION = 4;
+
+  function createDefaultState() {
+    return {
+      saveVersion: SAVE_VERSION,
+      currentPlanet: 'aethel',
+      unlockedPlanets: ['aethel'],
+      inventory: {
+        titanium: 0,
+        circuit: 0,
+        aethelCrystal: 0,
+        navChip: 0,
+        magmaAlloy: 0,
+        cryoCore: 0,
+        neutronAlloy: 0,
+        quantumCore: 0
+      },
+      upgrades: {
+        multiGrab: 1,
+        winchMotor: 1,
+        thermalCoating: 0,
+        heatShield: 0,
+        blastShield: 0
+      },
+      abilities: {
+        timeWarp: 0,
+        magneticPulse: 0,
+        thermalMemory: false,
+        overchargedQte: false
+      },
+      consumables: {
+        emergencyRepairKit: 0
+      },
+      lastPhase: null,
+      lastPhasePlanetId: null,
+      builtStages: [],
+      seenSignals: [],
+      victoryAchieved: false,
+      muted: false,
+      stats: {
+        runsCompleted: 0,
+        totalCollected: 0,
+        qteSuccesses: 0,
+        qteFails: 0,
+        qteStreak: 0,
+        minesHit: 0
+      }
+    };
+  }
+
+  // Isolated in-RAM Sandbox state (NEVER written to localStorage!)
+  function createSandboxState() {
+    const s = createDefaultState();
+    s.isSandbox = true;
+    s.unlockedPlanets = ['aethel', 'cryopyre', 'aegis7'];
+    s.currentPlanet = 'aethel';
+    for (const matId of Object.keys(s.inventory)) {
+      s.inventory[matId] = 999;
+    }
+    s.consumables.emergencyRepairKit = 3;
+    return s;
+  }
+
+  function isPlainObject(val) {
+    return val !== null && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function deepMerge(defaults, saved) {
+    if (!isPlainObject(saved)) return defaults;
+    const result = Array.isArray(defaults) ? [...defaults] : { ...defaults };
+    for (const key of Object.keys(defaults)) {
+      if (!(key in saved) || saved[key] === undefined) continue;
+      if (isPlainObject(defaults[key]) && isPlainObject(saved[key])) {
+        result[key] = deepMerge(defaults[key], saved[key]);
+      } else if (Array.isArray(defaults[key])) {
+        result[key] = Array.isArray(saved[key]) ? [...saved[key]] : [...defaults[key]];
+      } else {
+        result[key] = saved[key];
+      }
+    }
+    return result;
+  }
+
+  function load() {
+    const def = createDefaultState();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      const merged = deepMerge(def, parsed);
+
+      if (typeof merged.abilities.timeWarp === 'boolean') {
+        merged.abilities.timeWarp = merged.abilities.timeWarp ? 1 : 0;
+      }
+      if (typeof merged.abilities.magneticPulse === 'boolean') {
+        merged.abilities.magneticPulse = merged.abilities.magneticPulse ? 1 : 0;
+      }
+      merged.abilities.timeWarp = Math.max(0, Math.min(3, Number(merged.abilities.timeWarp) || 0));
+      merged.abilities.magneticPulse = Math.max(0, Math.min(3, Number(merged.abilities.magneticPulse) || 0));
+
+      merged.saveVersion = SAVE_VERSION;
+      if (!Array.isArray(merged.unlockedPlanets) || merged.unlockedPlanets.length === 0) {
+        merged.unlockedPlanets = ['aethel'];
+      }
+      if (!merged.unlockedPlanets.includes(merged.currentPlanet)) {
+        merged.currentPlanet = 'aethel';
+      }
+      if (merged.lastPhase !== 'core' && merged.lastPhase !== 'orbit') {
+        merged.lastPhase = null;
+      }
+      if (!window.GameData || !window.GameData.PLANETS[merged.lastPhasePlanetId]) {
+        merged.lastPhasePlanetId = null;
+      }
+      if (!Array.isArray(merged.seenSignals)) {
+        merged.seenSignals = [];
+      }
+      return merged;
+    } catch (e) {
+      console.warn('Kayıt okunamadı, varsayılan durum yükleniyor:', e);
+      return def;
+    }
+  }
+
+  function save(state) {
+    // Hard guard: Sandbox state MUST NEVER touch localStorage!
+    if (!state || state.isSandbox) return;
+    try {
+      const payload = { ...state, saveVersion: SAVE_VERSION };
+      delete payload.isSandbox;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('Kayıt yazılamadı:', e);
+    }
+  }
+
+  function hasSavedGame() {
+    try {
+      return !!localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function reset() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {
+      // ignore
+    }
+    return createDefaultState();
+  }
+
+  // Dedicated independent Mute preference in localStorage
+  function getMuted() {
+    try {
+      const val = localStorage.getItem(MUTE_KEY);
+      if (val === '1') return true;
+      if (val === '0') return false;
+      // Fallback to legacy saved mute if present
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return !!parsed.muted;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setMuted(val) {
+    try {
+      localStorage.setItem(MUTE_KEY, val ? '1' : '0');
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  // Permanent Mission Badges stored independently in localStorage
+  function loadBadges() {
+    try {
+      const raw = localStorage.getItem(BADGES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function unlockBadge(badgeId) {
+    const current = loadBadges();
+    if (current.includes(badgeId)) return false;
+    current.push(badgeId);
+    try {
+      localStorage.setItem(BADGES_KEY, JSON.stringify(current));
+    } catch (e) {
+      // ignore
+    }
+    return true;
+  }
+
+  function canAfford(inventory, cost) {
+    if (!cost) return false;
+    for (const [mat, qty] of Object.entries(cost)) {
+      if ((inventory[mat] || 0) < qty) return false;
+    }
+    return true;
+  }
+
+  function spend(inventory, cost) {
+    if (!cost) return;
+    for (const [mat, qty] of Object.entries(cost)) {
+      inventory[mat] = Math.max(0, (inventory[mat] || 0) - qty);
+    }
+  }
+
+  function getNextShipStage(state) {
+    for (const ship of window.GameData.SHIPS) {
+      for (let i = 0; i < ship.stages.length; i++) {
+        const st = ship.stages[i];
+        if (!state.builtStages.includes(st.id)) {
+          return {
+            ship,
+            stage: st,
+            stageIndex: i,
+            totalStages: ship.stages.length,
+            shipCompletedCount: i
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  function isShipComplete(state, shipId) {
+    const ship = window.GameData.SHIPS.find(s => s.id === shipId);
+    if (!ship) return false;
+    return ship.stages.every(st => state.builtStages.includes(st.id));
+  }
+
+  return {
+    STORAGE_KEY,
+    MUTE_KEY,
+    BADGES_KEY,
+    SAVE_VERSION,
+    createDefaultState,
+    createSandboxState,
+    deepMerge,
+    hasSavedGame,
+    load,
+    save,
+    reset,
+    getMuted,
+    setMuted,
+    loadBadges,
+    unlockBadge,
+    canAfford,
+    spend,
+    getNextShipStage,
+    isShipComplete
+  };
+})();

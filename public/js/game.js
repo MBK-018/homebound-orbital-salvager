@@ -1,0 +1,3227 @@
+// Homebound: Orbital Salvager — Full-Viewport 2D HTML5 Canvas Engine (3 Planets, ±78° Cone, Aegis-7 Mines)
+
+window.SalvageGame = (() => {
+  let W = 1280;
+  let H = 720;
+
+  let canvas = null;
+  let ctx = null;
+  let rafId = null;
+  let lastTimestamp = 0;
+
+  let getState = null;
+  let callbacks = {};
+
+  // Active mission state
+  let running = false;
+  let paused = false;
+  let phase = 'core'; // 'core' | 'orbit'
+  let planet = null;
+  let timeRemaining = 45;
+  let missionElapsed = 0;
+  let timerPaused = false;
+  let zoneCleared = false;
+  let statusBanner = { text: '', color: '#38bdf8', timer: 0 };
+
+  // Deferred run buffers (committed ONLY on safe exit — prevents F5 exploit!)
+  let pendingCollected = {};
+  let pendingSpent = {};
+  let pendingKitsUsed = 0;
+  let pendingTotalCollected = 0;
+  let pendingQteSuccesses = 0;
+  let pendingQteFails = 0;
+  let pendingMinesHit = 0;
+
+  // Game feel state
+  let hitStopTimer = 0;
+  let rigRecoil = 0;
+  let rigRecoilAngle = 0;
+  let screenShake = 0;
+
+  // Energy, 3-Level Abilities & Blast Shield state
+  let energy = 25;
+  const MAX_ENERGY = 100;
+  const ENERGY_REGEN_PER_SEC = 1.8;
+  let timeWarpTimer = 0;
+  let thermalMemoryTimer = 0;
+  let overchargedShots = 0;
+  let blastShieldArmor = 0; // 1 charge per run when upgrades.blastShield >= 3
+  let pulseWaves = [];
+  let magnetArcs = [];
+
+  // Ambient visual state
+  let stars = [];
+  let ambientParticles = [];
+  let fxParticles = [];
+  let sparkStreaks = [];
+  let floatingTexts = [];
+  let hookTrail = [];
+  let elapsed = 0;
+
+  // Field items, Aegis-7 mines & in-run rare events
+  let items = [];
+  let mines = [];
+  let nextItemUid = 1;
+  let initialItemCount = 0;
+  let clearedAnnounced = false;
+  let rareEventScheduled = false;
+  let rareEventTriggerTime = 20;
+  let rareEventTriggered = false;
+  let cargoDrone = null;
+
+  const EDGE_PAD_X = 64;
+  const EDGE_PAD_Y = 50;
+  const CONE_HALF_RAD = (78 * Math.PI) / 180; // ±78° wider swing cone!
+
+  const hook = {
+    originX: 640,
+    originY: 118,
+    angle: Math.PI / 2,
+    swingDir: 1,
+    swingSpeed: 1.42,
+    minAngle: Math.PI / 2 - CONE_HALF_RAD,
+    maxAngle: Math.PI / 2 + CONE_HALF_RAD,
+    length: 30,
+    baseLength: 30,
+    launchSpeed: 520,
+    baseRetractSpeed: 420,
+    state: 'swinging', // 'swinging' | 'extending' | 'retracting' | 'broken' | 'repairing'
+    caughtItems: [],
+    hazardLevel: 0,
+    hazardSlowed: false,
+    inHazardZone: false,
+    isOverchargedShot: false,
+    repairDuration: 1.0,
+    repairRemaining: 0,
+    repairSuccess: true,
+    clawOpen: 0.45
+  };
+
+  const qte = {
+    active: false,
+    mode: 'aim',
+    cursor: 0.1,
+    dir: 1,
+    speed: 1.42,
+    greenStart: 0.37,
+    greenEnd: 0.63,
+    result: null,
+    hazardType: 'freeze', // 'freeze' | 'melt' | 'plasma'
+    costPaid: null,
+    grantedOvercharge: false,
+    insufficientForHalf: false,
+    insufficientForFull: false
+  };
+
+  function trUpper(str) {
+    return String(str || '').toLocaleUpperCase('tr-TR');
+  }
+
+  function getEffectiveInventory() {
+    const state = getState ? getState() : null;
+    const base = (state && state.inventory) || {};
+    const out = {};
+    for (const id of Object.keys(window.GameData.MATERIALS)) {
+      out[id] = Math.max(0, (base[id] || 0) + (pendingCollected[id] || 0) - (pendingSpent[id] || 0));
+    }
+    return out;
+  }
+
+  function getEffectiveKits() {
+    const state = getState ? getState() : null;
+    const baseKits = (state && state.consumables && state.consumables.emergencyRepairKit) || 0;
+    return Math.max(0, baseKits - pendingKitsUsed);
+  }
+
+  function getTimeWarpCfg(state) {
+    const lvl = (state && state.abilities && state.abilities.timeWarp) || 0;
+    if (lvl <= 0) return null;
+    return window.GameData.ABILITIES.timeWarp.levels[Math.min(lvl, 3) - 1] || null;
+  }
+
+  function getMagneticPulseCfg(state) {
+    const lvl = (state && state.abilities && state.abilities.magneticPulse) || 0;
+    if (lvl <= 0) return null;
+    return window.GameData.ABILITIES.magneticPulse.levels[Math.min(lvl, 3) - 1] || null;
+  }
+
+  function init(canvasEl, stateGetter, cbs) {
+    canvas = canvasEl;
+    ctx = canvas.getContext('2d');
+    getState = stateGetter;
+    callbacks = cbs || {};
+
+    resizeCanvas(false);
+    generateStars();
+    bindInput();
+
+    window.addEventListener('resize', () => {
+      if (running) resizeCanvas(true);
+    });
+  }
+
+  function getTrackerSafeRect() {
+    const tracker = document.getElementById('hudShipTracker');
+    if (tracker && canvas) {
+      const tRect = tracker.getBoundingClientRect();
+      const cRect = canvas.getBoundingClientRect();
+      if (tRect.width > 10 && tRect.height > 10 && cRect.width > 10) {
+        const margin = 26;
+        return {
+          x: (tRect.left - cRect.left) - margin,
+          y: (tRect.top - cRect.top) - margin,
+          w: tRect.width + margin * 2,
+          h: tRect.height + margin * 2
+        };
+      }
+    }
+    return phase === 'orbit'
+      ? { x: W - 266, y: H - 220, w: 266, h: 220 }
+      : { x: W - 266, y: 0, w: 266, h: 220 };
+  }
+
+  // Mathematical reachability check: guarantees EVERY item & mine is inside the real ±78° hook cone!
+  function isWithinHookCone(x, y) {
+    const dx = x - hook.originX;
+    const dy = y - hook.originY;
+    const dist = Math.hypot(dx, dy);
+    const minDist = Math.min(92, Math.max(48, H * 0.22));
+    if (dist < minDist) return false;
+    const ang = Math.atan2(dy, dx);
+    const angleMargin = 0.045;
+    return ang >= hook.minAngle + angleMargin && ang <= hook.maxAngle - angleMargin;
+  }
+
+  function isPointInSafeSpawnArea(x, y) {
+    const padX = Math.min(EDGE_PAD_X, Math.max(26, W * 0.055));
+    const padY = Math.min(EDGE_PAD_Y, Math.max(24, H * 0.06));
+    if (x < padX || x > W - padX) return false;
+    if (y < padY || y > H - padY) return false;
+    const tr = getTrackerSafeRect();
+    if (x >= tr.x && x <= tr.x + tr.w && y >= tr.y && y <= tr.y + tr.h) {
+      return false;
+    }
+    return true;
+  }
+
+  function clampEntitiesToSafeBounds() {
+    const tr = getTrackerSafeRect();
+    const padX = Math.min(EDGE_PAD_X, Math.max(26, W * 0.055));
+    const padY = Math.min(EDGE_PAD_Y, Math.max(24, H * 0.06));
+    const allEntities = [...items, ...mines];
+    const minCoreGap = Math.min(68, Math.max(42, H * 0.16));
+    const minOrbitGap = Math.min(72, Math.max(44, H * 0.16));
+
+    for (const it of allEntities) {
+      it.x = Math.max(padX, Math.min(W - padX, it.x));
+      if (phase === 'core') {
+        it.y = Math.max(hook.originY + minCoreGap, Math.min(H - padY, it.y));
+        if (it.x >= tr.x && it.x <= tr.x + tr.w && it.y >= tr.y && it.y <= tr.y + tr.h) {
+          it.x = Math.max(padX, tr.x - 24);
+        }
+        // Pull inside reachable ±78° cone if resize pushed it into a dead corner!
+        if (!isWithinHookCone(it.x, it.y)) {
+          const dy = Math.max(55, it.y - hook.originY);
+          const maxDx = Math.tan(CONE_HALF_RAD - 0.06) * dy;
+          it.x = Math.max(hook.originX - maxDx, Math.min(hook.originX + maxDx, it.x));
+        }
+      } else {
+        const maxOrbitY = Math.min(hook.originY - minOrbitGap, tr.y - 18);
+        it.y = Math.max(padY, Math.min(Math.max(padY + 32, maxOrbitY), it.y));
+      }
+    }
+  }
+
+  function resizeCanvas(preserveItems = false) {
+    if (!canvas) return;
+    const parent = canvas.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight - 96 };
+    const newW = Math.max(280, Math.floor(rect.width || window.innerWidth));
+    const newH = Math.max(180, Math.floor(rect.height || (window.innerHeight - 96)));
+
+    const prevW = W;
+    const prevH = H;
+
+    W = newW;
+    H = newH;
+    canvas.width = W;
+    canvas.height = H;
+
+    hook.originX = Math.round(W / 2);
+    if (phase === 'core') {
+      hook.originY = Math.round(Math.max(40, Math.min(118, H * 0.165)));
+    } else {
+      hook.originY = Math.round(H - Math.max(40, Math.min(100, H * 0.14)));
+    }
+
+    if (preserveItems && prevW > 0 && prevH > 0 && (newW !== prevW || newH !== prevH)) {
+      const sx = newW / prevW;
+      const sy = newH / prevH;
+      for (const it of items) { it.x *= sx; it.y *= sy; }
+      for (const m of mines) { m.x *= sx; m.y *= sy; }
+      if (cargoDrone) { cargoDrone.x *= sx; cargoDrone.y *= sy; }
+      for (const s of stars) { s.x *= sx; s.y *= sy; }
+      for (const ap of ambientParticles) { ap.x *= sx; ap.y *= sy; }
+      clampEntitiesToSafeBounds();
+    }
+  }
+
+  function generateStars() {
+    stars = [];
+    const count = Math.max(105, Math.floor((W * H) / 7000));
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.65 + 0.4,
+        twinkle: Math.random() * Math.PI * 2,
+        speed: 0.7 + Math.random() * 1.8
+      });
+    }
+  }
+
+  function bindInput() {
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!running || paused) return;
+      if (!e.isPrimary) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      if (qte.active) {
+        if (qte.mode === 'aim') resolveQTE();
+        return;
+      }
+      fireHook();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!running) return;
+
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (e.repeat) return;
+        if (!qte.active && !zoneCleared) {
+          e.preventDefault();
+          togglePause();
+        }
+        return;
+      }
+
+      if (paused) {
+        if (e.code === 'Space') e.preventDefault();
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (qte.active) {
+          if (qte.mode === 'aim') resolveQTE();
+          return;
+        }
+        fireHook();
+      } else if (e.code === 'KeyQ') {
+        if (e.repeat) return;
+        triggerTimeWarp();
+      } else if (e.code === 'KeyE') {
+        if (e.repeat) return;
+        triggerMagneticPulse();
+      }
+    });
+  }
+
+  function setPaused(val) {
+    if (!running || qte.active || zoneCleared) return;
+    paused = !!val;
+    lastTimestamp = performance.now();
+    if (callbacks.onPauseChanged) callbacks.onPauseChanged(paused, getMissionSnapshot());
+  }
+
+  function togglePause() {
+    setPaused(!paused);
+  }
+
+  function startMission(selectedPhase) {
+    const state = getState();
+    planet = window.GameData.PLANETS[state.currentPlanet] || window.GameData.PLANETS.aethel;
+    phase = selectedPhase === 'orbit' ? 'orbit' : 'core';
+    paused = false;
+
+    // Configure cone angles BEFORE spawning so isWithinHookCone() uses exact angles!
+    if (phase === 'core') {
+      hook.minAngle = Math.PI / 2 - CONE_HALF_RAD;
+      hook.maxAngle = Math.PI / 2 + CONE_HALF_RAD;
+      hook.angle = Math.PI / 2;
+    } else {
+      hook.minAngle = -Math.PI / 2 - CONE_HALF_RAD;
+      hook.maxAngle = -Math.PI / 2 + CONE_HALF_RAD;
+      hook.angle = -Math.PI / 2;
+    }
+
+    resizeCanvas(false);
+    generateStars();
+
+    timeRemaining = planet.roundDuration;
+    missionElapsed = 0;
+    timerPaused = false;
+    zoneCleared = false;
+
+    pendingCollected = {};
+    pendingSpent = {};
+    pendingKitsUsed = 0;
+    pendingTotalCollected = 0;
+    pendingQteSuccesses = 0;
+    pendingQteFails = 0;
+    pendingMinesHit = 0;
+
+    fxParticles = [];
+    sparkStreaks = [];
+    floatingTexts = [];
+    hookTrail = [];
+    ambientParticles = [];
+    pulseWaves = [];
+    magnetArcs = [];
+    screenShake = 0;
+    hitStopTimer = 0;
+    rigRecoil = 0;
+    elapsed = 0;
+    clearedAnnounced = false;
+    rareEventScheduled = Math.random() < 0.40;
+    rareEventTriggerTime = 15 + Math.random() * 10; // Between seconds 15 and 25
+    rareEventTriggered = false;
+    cargoDrone = null;
+
+    energy = 25;
+    timeWarpTimer = 0;
+    overchargedShots = 0;
+
+    // Blast Shield Lv 3 grants 1 energy armor absorption per run on Aegis-7
+    blastShieldArmor = (planet.mines && (state.upgrades.blastShield || 0) >= 3) ? 1 : 0;
+
+    // Passive Synergy: Termal Hafıza — strictly SAME PLANET Core <-> Orbit switch!
+    if (
+      state.abilities &&
+      state.abilities.thermalMemory &&
+      state.lastPhase &&
+      state.lastPhase !== phase &&
+      state.lastPhasePlanetId === planet.id
+    ) {
+      thermalMemoryTimer = window.GameData.ABILITIES.thermalMemory.duration;
+    } else {
+      thermalMemoryTimer = 0;
+    }
+
+    const bannerText = thermalMemoryTimer > 0
+      ? 'TERMAL HAFIZA AKTİF // İlk 10 sn tehlike %50 daha yavaş'
+      : planet.mines
+        ? (phase === 'core'
+          ? 'AEGİS-7 ÇEKİRDEK // [UYARI] PLAZMA MAYINLARINA DİKKAT'
+          : 'AEGİS-7 YÖRÜNGE // [UYARI] EMP MAYINLARINA DİKKAT')
+        : (phase === 'core'
+          ? `${trUpper(planet.name)} — ÇEKİRDEK KAZISI (45 sn // Yenilenme Yok)`
+          : `${trUpper(planet.name)} — YÖRÜNGE TOPLAMA (45 sn // Yenilenme Yok)`);
+
+    statusBanner = {
+      text: bannerText,
+      color: thermalMemoryTimer > 0 ? '#2dd4bf' : (planet.mines ? '#f59e0b' : (phase === 'core' ? '#f59e0b' : '#2dd4bf')),
+      timer: 2.8
+    };
+
+    hook.swingDir = 1;
+    hook.length = hook.baseLength;
+    hook.state = 'swinging';
+    hook.caughtItems = [];
+    hook.hazardLevel = 0;
+    hook.hazardSlowed = false;
+    hook.inHazardZone = false;
+    hook.isOverchargedShot = false;
+    hook.repairDuration = 1.0;
+    hook.repairRemaining = 0;
+    hook.repairSuccess = true;
+
+    qte.active = false;
+    qte.mode = 'aim';
+    qte.result = null;
+    qte.grantedOvercharge = false;
+    qte.insufficientForHalf = false;
+    qte.insufficientForFull = false;
+    if (callbacks.onQTEUpdate) callbacks.onQTEUpdate(null);
+    if (callbacks.onZoneCleared) callbacks.onZoneCleared(null);
+    if (callbacks.onPauseChanged) callbacks.onPauseChanged(false, getMissionSnapshot());
+
+    spawnInitialItems();
+    initialItemCount = items.length;
+    spawnAmbientParticles();
+
+    running = true;
+    lastTimestamp = performance.now();
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stopMission(endedNaturally = false) {
+    if (!running) return;
+    running = false;
+    paused = false;
+    cancelAnimationFrame(rafId);
+    qte.active = false;
+    zoneCleared = false;
+    if (callbacks.onQTEUpdate) callbacks.onQTEUpdate(null);
+    if (callbacks.onZoneCleared) callbacks.onZoneCleared(null);
+    if (callbacks.onPauseChanged) callbacks.onPauseChanged(false, null);
+    if (callbacks.onMissionEnd) {
+      callbacks.onMissionEnd({
+        endedNaturally,
+        phase,
+        planetId: planet ? planet.id : 'aethel',
+        collected: { ...pendingCollected },
+        spent: { ...pendingSpent },
+        kitsUsed: pendingKitsUsed,
+        totalCollected: pendingTotalCollected,
+        qteSuccesses: pendingQteSuccesses,
+        qteFails: pendingQteFails,
+        minesHit: pendingMinesHit
+      });
+    }
+  }
+
+  function abortMission() {
+    if (!running) return;
+    running = false;
+    paused = false;
+    cancelAnimationFrame(rafId);
+    qte.active = false;
+    zoneCleared = false;
+    pendingCollected = {};
+    pendingSpent = {};
+    pendingKitsUsed = 0;
+    if (callbacks.onQTEUpdate) callbacks.onQTEUpdate(null);
+    if (callbacks.onZoneCleared) callbacks.onZoneCleared(null);
+    if (callbacks.onPauseChanged) callbacks.onPauseChanged(false, null);
+  }
+
+  function countRemainingCollectibles() {
+    let count = 0;
+    for (const it of items) {
+      if (!it.isJunk) count++;
+    }
+    return count;
+  }
+
+  function createFieldItem(defId, isJunk, x, y, vx = 0) {
+    const def = isJunk ? window.GameData.JUNK_ITEMS[defId] : window.GameData.MATERIALS[defId];
+    const scale = 0.95 + Math.random() * 0.16;
+    return {
+      uid: nextItemUid++,
+      matId: def.id,
+      isJunk: !!isJunk,
+      isRare: !isJunk && !def.common,
+      metal: !!def.metal,
+      energyReward: def.energyReward || 0,
+      name: def.name,
+      color: def.color,
+      glow: def.glow,
+      shape: def.shape,
+      radius: Math.round(def.radius * scale),
+      weight: +(def.weight * scale).toFixed(2),
+      x,
+      y,
+      vx,
+      magVx: 0,
+      magVy: 0,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: phase === 'orbit' ? (Math.random() - 0.5) * 1.3 : 0,
+      pulse: Math.random() * Math.PI * 2,
+      shiningTimer: 0,
+      yieldMultiplier: 1,
+      wasShiningCatch: false
+    };
+  }
+
+  function triggerRareEvent() {
+    rareEventTriggered = true;
+    if (phase === 'orbit') {
+      const fromLeft = Math.random() < 0.5;
+      const rareMatId = planet.orbitUnique;
+      const rareDef = window.GameData.MATERIALS[rareMatId];
+      const minY = Math.max(46, H * 0.14);
+      const maxY = Math.max(minY + 30, Math.min(hook.originY - 120, H * 0.44));
+      const droneY = minY + Math.random() * (maxY - minY);
+
+      cargoDrone = {
+        uid: nextItemUid++,
+        isCargoDrone: true,
+        isJunk: false,
+        isRare: true,
+        metal: true,
+        matId: rareMatId,
+        name: rareDef.name,
+        color: '#facc15',
+        glow: '#38bdf8',
+        shape: 'drone',
+        radius: 23,
+        weight: 1.0,
+        x: fromLeft ? -36 : W + 36,
+        y: droneY,
+        vx: fromLeft ? 190 : -190,
+        bobPhase: 0,
+        rot: 0
+      };
+      window.SoundFX.rareEventPing();
+      setBanner(`[NADİR OLAY] HIZLI KARGO DRONU // +1 ${rareDef.name} & Tam Enerji`, '#f59e0b', 3.4);
+    } else {
+      const candidates = items.filter(it => !it.isJunk);
+      if (candidates.length === 0) return;
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      chosen.shiningTimer = 6.0;
+      window.SoundFX.rareEventPing();
+      spawnParticles(chosen.x, chosen.y, '#fbbf24', 18, 130);
+      addFloatingText(chosen.x, chosen.y - 24, 'PARLAYAN DAMAR (2x // 6 sn)', '#fbbf24', 15);
+      setBanner('[NADİR OLAY] PARLAYAN KRİSTAL DAMARI // 6 sn içinde yakala: 2x Malzeme', '#fbbf24', 3.4);
+    }
+  }
+
+  function isSpotFree(x, y, minDist) {
+    for (const it of items) {
+      if (Math.hypot(it.x - x, it.y - y) < minDist) return false;
+    }
+    for (const m of mines) {
+      if (Math.hypot(m.x - x, m.y - y) < minDist) return false;
+    }
+    return true;
+  }
+
+  // Projects a guaranteed reachable point inside the ±78° cone for Core band spawning
+  function sampleReachableCorePoint(yMin, yMax) {
+    const padX = Math.min(EDGE_PAD_X, Math.max(40, W * 0.055));
+    const y = yMin + Math.random() * Math.max(18, yMax - yMin);
+    const dy = Math.max(70, y - hook.originY);
+    const maxDx = Math.tan(CONE_HALF_RAD - 0.06) * dy;
+    const minX = Math.max(padX, hook.originX - maxDx);
+    const maxX = Math.min(W - padX, hook.originX + maxDx);
+    const x = minX + Math.random() * Math.max(20, maxX - minX);
+    return { x, y };
+  }
+
+  function placeSparseInCoreBand(defId, isJunk, yMin, yMax, minDist = 92) {
+    const passes = [
+      { tries: 110, dist: minDist },
+      { tries: 80, dist: 64 },
+      { tries: 70, dist: 42 }
+    ];
+    for (const pass of passes) {
+      for (let t = 0; t < pass.tries; t++) {
+        const pt = sampleReachableCorePoint(yMin, yMax);
+        if (isPointInSafeSpawnArea(pt.x, pt.y) && isWithinHookCone(pt.x, pt.y) && isSpotFree(pt.x, pt.y, pass.dist)) {
+          items.push(createFieldItem(defId, isJunk, pt.x, pt.y, 0));
+          return true;
+        }
+      }
+    }
+    // Guaranteed fallback strictly inside ±78° cone & outside tracker
+    const tr = getTrackerSafeRect();
+    const padX = Math.min(EDGE_PAD_X, Math.max(40, W * 0.055));
+    const y = yMin + Math.random() * Math.max(18, yMax - yMin);
+    const dy = Math.max(85, y - hook.originY);
+    const maxDx = Math.tan(CONE_HALF_RAD - 0.08) * dy;
+    const minX = Math.max(padX, hook.originX - maxDx);
+    const maxX = Math.min(W - padX, hook.originX + maxDx, tr.y <= y && y <= tr.y + tr.h ? tr.x - 26 : W - padX);
+    const x = minX + Math.random() * Math.max(16, maxX - minX);
+    items.push(createFieldItem(defId, isJunk, x, y, 0));
+    return true;
+  }
+
+  function spawnInitialItems() {
+    items = [];
+    mines = [];
+    if (phase === 'core') {
+      spawnPhaseSeparatedCoreField();
+    } else {
+      spawnPhaseSeparatedOrbitField();
+    }
+  }
+
+  // Strictly Core Resources ONLY: 6 Titanyum + 5 Planet Core Unique (11 Collectibles) + 3 Atık Kaya (+ 4 Plasma Mines on Aegis-7)
+  function spawnPhaseSeparatedCoreField() {
+    const padY = Math.min(EDGE_PAD_Y, Math.max(36, H * 0.065));
+    const deepLineY = planet.hazard
+      ? H * planet.coreHazardRatio
+      : H * planet.coreDeepRatio;
+    const rareMat = planet.coreUnique; // aethelCrystal | magmaAlloy | neutronAlloy
+
+    // 1. Deepest Layer: 5 planet-specific Core elements strictly inside ±78° cone
+    for (let i = 0; i < 5; i++) {
+      placeSparseInCoreBand(rareMat, false, deepLineY + 26, H - padY, 88);
+    }
+
+    // 2. Near & Mid Layer: 6 Titanyum + 3 Atık Kaya (ZERO Hurda Devre!)
+    const nearYMin = hook.originY + 84;
+    const midYMax = Math.max(nearYMin + 40, deepLineY - 22);
+
+    for (let i = 0; i < 6; i++) placeSparseInCoreBand('titanium', false, nearYMin, midYMax, 88);
+    for (let i = 0; i < 3; i++) placeSparseInCoreBand('slagRock', true, nearYMin, midYMax - 8, 82);
+
+    // 3. Planet 3 (Aegis-7): 6 Unstable Plasma Mines (at least 2 guarding Neutron Alloy front-lines with clean narrow angles!)
+    if (planet.mines) {
+      const targetMineCount = 6;
+      const neutronItems = items.filter(it => it.matId === 'neutronAlloy');
+
+      // Helper: verify mine does not overlap items/mines and leaves a clean firing ray to guarded Neutron Alloy
+      function isMineSpotValid(mx, my, itemClearance, mineClearance, guardedItem = null) {
+        if (!isPointInSafeSpawnArea(mx, my) || !isWithinHookCone(mx, my)) return false;
+        for (const it of items) {
+          if (Math.hypot(it.x - mx, it.y - my) < it.radius + itemClearance) return false;
+        }
+        for (const m of mines) {
+          if (Math.hypot(m.x - mx, m.y - my) < mineClearance) return false;
+        }
+        if (guardedItem) {
+          // Ensure direct line-of-sight ray from rig to guarded Neutron Alloy stays clear (>= 38px)
+          const vx = guardedItem.x - hook.originX;
+          const vy = guardedItem.y - hook.originY;
+          const lenSq = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((mx - hook.originX) * vx + (my - hook.originY) * vy) / lenSq));
+          const projX = hook.originX + vx * t;
+          const projY = hook.originY + vy * t;
+          if (Math.hypot(mx - projX, my - projY) < 38) return false;
+        }
+        return true;
+      }
+
+      // First pass: place up to 3 tactical guard Plasma Mines near/in front of Neutron Alloy pieces
+      const shuffledNeutrons = [...neutronItems].sort(() => Math.random() - 0.5);
+      let guardPlaced = 0;
+      for (const nItem of shuffledNeutrons) {
+        if (guardPlaced >= 3 || mines.length >= targetMineCount) break;
+        const dx = nItem.x - hook.originX;
+        const dy = nItem.y - hook.originY;
+        const baseDist = Math.hypot(dx, dy);
+        const baseAng = Math.atan2(dy, dx);
+
+        let placed = false;
+        for (let attempt = 0; attempt < 48; attempt++) {
+          const side = attempt % 2 === 0 ? 1 : -1;
+          const angOff = side * (0.14 + Math.random() * 0.09); // ~8°–13° narrow clean corridor
+          const distOff = 44 + Math.random() * 34; // slightly in front of Neutron Alloy
+          const candDist = Math.max(120, baseDist - distOff);
+          const mx = hook.originX + Math.cos(baseAng + angOff) * candDist;
+          const my = hook.originY + Math.sin(baseAng + angOff) * candDist;
+          if (isMineSpotValid(mx, my, 36, 66, nItem)) {
+            mines.push({
+              uid: nextItemUid++,
+              type: 'plasma',
+              x: mx,
+              y: my,
+              vx: 0,
+              radius: 22,
+              blastRadius: 145,
+              pulse: Math.random() * Math.PI * 2
+            });
+            guardPlaced++;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) continue;
+      }
+
+      // Remaining mines across mid/deep corridor up to 6 total
+      const mineMinY = hook.originY + 125;
+      const mineMaxY = H - padY - 24;
+      while (mines.length < targetMineCount) {
+        let placed = false;
+        for (const dist of [78, 54, 36]) {
+          for (let t = 0; t < 75; t++) {
+            const pt = sampleReachableCorePoint(mineMinY, mineMaxY);
+            if (isPointInSafeSpawnArea(pt.x, pt.y) && isWithinHookCone(pt.x, pt.y) && isSpotFree(pt.x, pt.y, dist)) {
+              mines.push({
+                uid: nextItemUid++,
+                type: 'plasma',
+                x: pt.x,
+                y: pt.y,
+                vx: 0,
+                radius: 22,
+                blastRadius: 145,
+                pulse: Math.random() * Math.PI * 2
+              });
+              placed = true;
+              break;
+            }
+          }
+          if (placed) break;
+        }
+        if (!placed) break;
+      }
+    }
+  }
+
+  // Strictly Orbit Resources ONLY: 6 Hurda Devre + 5 Planet Orbit Unique (11 Collectibles) + 3 Hurda Enkaz (+ 3 Drifting EMP Mines on Aegis-7)
+  function spawnPhaseSeparatedOrbitField() {
+    const padX = Math.min(EDGE_PAD_X, Math.max(40, W * 0.055));
+    const padY = Math.min(EDGE_PAD_Y, Math.max(36, H * 0.065));
+    const deepLineY = planet.hazard
+      ? H * planet.orbitHazardRatio
+      : H * planet.orbitDeepRatio;
+    const rareMat = planet.orbitUnique; // navChip | cryoCore | quantumCore
+    const tr = getTrackerSafeRect();
+
+    // Helper ensuring every lane coordinate fits inside the upward ±78° cone span at that altitude!
+    function coneBoundsX(y) {
+      const dy = Math.max(70, hook.originY - y);
+      const maxDx = Math.tan(CONE_HALF_RAD - 0.06) * dy;
+      return {
+        minX: Math.max(padX, hook.originX - maxDx),
+        maxX: Math.min(W - padX, hook.originX + maxDx)
+      };
+    }
+
+    // 1. High / Far Layer: 5 planet-specific Orbit technologies in 2 upper lanes
+    const highTop = Math.max(padY + 6, deepLineY * 0.28);
+    const highBot = Math.max(highTop + 38, deepLineY - 24);
+    const highLanes = [
+      { y: highTop, speed: 84, dir: 1, count: 3 },
+      { y: highBot, speed: 98, dir: -1, count: 2 }
+    ];
+    for (const lane of highLanes) {
+      const b = coneBoundsX(lane.y);
+      const span = Math.max(120, b.maxX - b.minX);
+      const seg = span / lane.count;
+      for (let i = 0; i < lane.count; i++) {
+        let x = b.minX + i * seg + seg * (0.2 + Math.random() * 0.6);
+        const y = lane.y + (Math.random() - 0.5) * 10;
+        if (!isPointInSafeSpawnArea(x, y)) x = Math.max(padX, tr.x - 36);
+        const vx = lane.dir * (lane.speed + (Math.random() - 0.5) * 12);
+        items.push(createFieldItem(rareMat, false, x, y, vx));
+      }
+    }
+
+    // 2. Near & Mid Layers: 6 Hurda Devre + 3 Hurda Enkaz (ZERO Titanyum!), kept above bottom-right tracker!
+    const safeTop = deepLineY + 28;
+    const hardBottomLimit = Math.min(hook.originY - 78, tr.y - 24);
+    const safeBottom = Math.max(safeTop + 62, hardBottomLimit);
+    const safeSpan = safeBottom - safeTop;
+
+    const midLanes = [
+      { y: safeTop + safeSpan * 0.10, speed: 90, dir: 1, items: [['circuit', false], ['spaceScrap', true], ['circuit', false]] },
+      { y: safeTop + safeSpan * 0.50, speed: 78, dir: -1, items: [['circuit', false], ['circuit', false], ['spaceScrap', true]] },
+      { y: safeTop + safeSpan * 0.90, speed: 68, dir: 1, items: [['circuit', false], ['spaceScrap', true], ['circuit', false]] }
+    ];
+
+    for (const lane of midLanes) {
+      const count = lane.items.length;
+      const b = coneBoundsX(lane.y);
+      const span = Math.max(120, b.maxX - b.minX);
+      const seg = span / count;
+      lane.items.forEach(([defId, isJunk], i) => {
+        let x = b.minX + i * seg + seg * (0.16 + Math.random() * 0.68);
+        const y = Math.min(hardBottomLimit, lane.y + (Math.random() - 0.5) * 6);
+        if (!isPointInSafeSpawnArea(x, y)) x = Math.max(padX, tr.x - 36);
+        const vx = lane.dir * (lane.speed + (Math.random() - 0.5) * 10);
+        items.push(createFieldItem(defId, isJunk, x, y, vx));
+      });
+    }
+
+    // 3. Planet 3 (Aegis-7): 3 Faster Drifting EMP Mines patrolling directly along/adjacent to Quantum Core lanes!
+    if (planet.mines) {
+      const empLanes = [
+        { y: highTop, vx: -94 },
+        { y: highBot, vx: 102 },
+        { y: safeTop + safeSpan * 0.14, vx: -92 }
+      ];
+      empLanes.forEach((el, idx) => {
+        const b = coneBoundsX(el.y);
+        const x = b.minX + ((idx + 0.45) / empLanes.length) * Math.max(140, b.maxX - b.minX);
+        mines.push({
+          uid: nextItemUid++,
+          type: 'emp',
+          x,
+          y: Math.min(hardBottomLimit, el.y),
+          vx: el.vx,
+          radius: 21,
+          blastRadius: 120,
+          pulse: Math.random() * Math.PI * 2
+        });
+      });
+    }
+  }
+
+  function spawnAmbientParticles() {
+    ambientParticles = [];
+    if (!planet.hazard) return;
+    for (let i = 0; i < 42; i++) {
+      if (phase === 'orbit') {
+        ambientParticles.push({
+          x: Math.random() * W,
+          y: Math.random() * (H * planet.orbitHazardRatio),
+          vx: 16 + Math.random() * 30,
+          vy: 4 + Math.random() * 10,
+          r: 1.2 + Math.random() * 2.2,
+          alpha: 0.25 + Math.random() * 0.5
+        });
+      } else {
+        const startY = H * planet.coreHazardRatio;
+        ambientParticles.push({
+          x: Math.random() * W,
+          y: startY + Math.random() * (H - startY),
+          vx: (Math.random() - 0.5) * 14,
+          vy: -(16 + Math.random() * 32),
+          r: 1.5 + Math.random() * 2.6,
+          alpha: 0.3 + Math.random() * 0.55
+        });
+      }
+    }
+  }
+
+  function fireHook() {
+    if (hook.state !== 'swinging' || qte.active || zoneCleared || paused) return;
+    hook.state = 'extending';
+    hook.caughtItems = [];
+    hook.hazardSlowed = false;
+
+    rigRecoil = 1.0;
+    rigRecoilAngle = hook.angle;
+    screenShake = Math.max(screenShake, 2.6);
+
+    if (overchargedShots > 0) {
+      overchargedShots -= 1;
+      hook.isOverchargedShot = true;
+      window.SoundFX.launchHook(true);
+      addFloatingText(hook.originX, phase === 'core' ? hook.originY + 26 : hook.originY - 26, 'AŞIRI ŞARJ (+%40 HIZ)', '#f59e0b', 14);
+    } else {
+      hook.isOverchargedShot = false;
+      window.SoundFX.launchHook(false);
+    }
+  }
+
+  // 3-Level Active Ability Q: Zaman Bükücü
+  function triggerTimeWarp() {
+    if (!running || qte.active || zoneCleared || paused) return false;
+    const state = getState();
+    const cfg = getTimeWarpCfg(state);
+    if (!cfg) {
+      setBanner('Zaman Bükücü henüz Hangar\'dan açılmadı!', '#94a3b8', 1.8);
+      return false;
+    }
+    if (energy < cfg.energyCost) {
+      setBanner(`Yetersiz Enerji! Zaman Bükücü Sv.${cfg.level} için ${cfg.energyCost} Enerji gerekli.`, '#f43f5e', 1.8);
+      return false;
+    }
+
+    energy = Math.max(0, energy - cfg.energyCost);
+    timeWarpTimer = cfg.duration;
+    window.SoundFX.timeWarp();
+    pulseWaves.push({
+      x: W / 2,
+      y: H / 2,
+      r: 20,
+      maxR: Math.max(W, H) * 0.62,
+      color: '#a855f7',
+      life: 0.6,
+      maxLife: 0.6
+    });
+    const slowPct = phase === 'orbit'
+      ? Math.round((1 - cfg.orbitSlowMult) * 100)
+      : Math.round((1 - cfg.coreSwingMult) * 100);
+    setBanner(
+      phase === 'orbit'
+        ? `[ZAMAN BÜKÜCÜ Sv.${cfg.level}] Enkazlar ${cfg.duration.toFixed(1)} sn %${slowPct} yavaşladı`
+        : `[ZAMAN BÜKÜCÜ Sv.${cfg.level}] Salınım ${cfg.duration.toFixed(1)} sn %${slowPct} yavaşladı`,
+      '#2dd4bf',
+      2.6
+    );
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+    return true;
+  }
+
+  // 3-Level Active Ability E: Manyetik Darbe (Metallic items & scrap only; never crystals!)
+  function triggerMagneticPulse() {
+    if (!running || qte.active || zoneCleared || paused) return false;
+    const state = getState();
+    const cfg = getMagneticPulseCfg(state);
+    if (!cfg) {
+      setBanner('Manyetik Darbe henüz Hangar\'dan açılmadı!', '#94a3b8', 1.8);
+      return false;
+    }
+    if (hook.state !== 'extending' && hook.state !== 'retracting') {
+      setBanner('Manyetik Darbe için kanca havada olmalı!', '#38bdf8', 1.8);
+      return false;
+    }
+    if (energy < cfg.energyCost) {
+      setBanner(`Yetersiz Enerji! Manyetik Darbe Sv.${cfg.level} için ${cfg.energyCost} Enerji gerekli.`, '#f43f5e', 1.8);
+      return false;
+    }
+
+    energy = Math.max(0, energy - cfg.energyCost);
+    const tip = getHookTip();
+    window.SoundFX.magneticPulse();
+
+    pulseWaves.push({
+      x: tip.x,
+      y: tip.y,
+      r: 14,
+      maxR: cfg.radius,
+      color: '#38bdf8',
+      life: 0.48,
+      maxLife: 0.48
+    });
+
+    let pulledCount = 0;
+    for (const it of items) {
+      if (!it.metal) continue;
+      const dx = tip.x - it.x;
+      const dy = tip.y - it.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8 && dist <= cfg.radius + 18) {
+        const strength = cfg.pullStrength * (1 - dist / (cfg.radius + 90));
+        it.magVx += (dx / dist) * strength;
+        it.magVy += (dy / dist) * strength;
+        pulledCount++;
+        magnetArcs.push({
+          x1: tip.x,
+          y1: tip.y,
+          x2: it.x,
+          y2: it.y,
+          life: 0.30,
+          maxLife: 0.30
+        });
+        spawnParticles(it.x, it.y, '#38bdf8', 7, 90);
+      }
+    }
+
+    setBanner(
+      pulledCount > 0
+        ? `[MANYETİK DARBE Sv.${cfg.level}] ${pulledCount} metalik parça kancaya çekildi`
+        : `[MANYETİK DARBE Sv.${cfg.level}] Menzilde metalik parça yok`,
+      '#2dd4bf',
+      2.0
+    );
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+    return true;
+  }
+
+  function getHookTip() {
+    return {
+      x: hook.originX + Math.cos(hook.angle) * hook.length,
+      y: hook.originY + Math.sin(hook.angle) * hook.length
+    };
+  }
+
+  function spawnParticles(x, y, color, count = 14, speed = 150) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.85) * speed;
+      fxParticles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        r: 2 + Math.random() * 3.4,
+        color,
+        life: 0.42 + Math.random() * 0.42,
+        maxLife: 0.84
+      });
+    }
+  }
+
+  function spawnImpactSparks(x, y, accentColor) {
+    spawnParticles(x, y, accentColor, 14, 175);
+    spawnParticles(x, y, '#ffffff', 6, 140);
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 180 + Math.random() * 210;
+      sparkStreaks.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        color: i % 2 === 0 ? '#fef08a' : accentColor,
+        life: 0.18 + Math.random() * 0.14,
+        maxLife: 0.32
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color = '#f8fafc', size = 15) {
+    floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      size,
+      life: 1.35,
+      maxLife: 1.35
+    });
+  }
+
+  function setBanner(text, color = '#38bdf8', duration = 2.6) {
+    statusBanner = { text, color, timer: duration };
+  }
+
+  // Handle Aegis-7 Plasma & EMP Mine Collision with Patlama Kalkanı Sv.1–3!
+  function handleMineHit(mine) {
+    const state = getState();
+    const shieldLvl = state.upgrades.blastShield || 0;
+    pendingMinesHit += 1;
+
+    // Level 3 Blast Shield: 1x Energy Armor completely absorbs the mine strike!
+    if (blastShieldArmor > 0) {
+      blastShieldArmor -= 1;
+      window.SoundFX.shieldAbsorb();
+      pulseWaves.push({
+        x: mine.x,
+        y: mine.y,
+        r: 14,
+        maxR: 110,
+        color: '#2dd4bf',
+        life: 0.45,
+        maxLife: 0.45
+      });
+      spawnParticles(mine.x, mine.y, '#2dd4bf', 20, 180);
+      addFloatingText(mine.x, mine.y - 16, '[ZIRH] ENERJİ ZIRHI EMİLDİ', '#2dd4bf', 15);
+      setBanner('[PATLAMA KALKANI Sv.3] Mayın darbesi hasarsız absorbe edildi', '#2dd4bf', 2.8);
+      return;
+    }
+
+    if (mine.type === 'plasma') {
+      // Plasma Mine detonation in Aegis-7 Core
+      window.SoundFX.mineExplosion('plasma');
+      screenShake = 14;
+      pulseWaves.push({
+        x: mine.x,
+        y: mine.y,
+        r: 16,
+        maxR: mine.blastRadius,
+        color: '#f97316',
+        life: 0.45,
+        maxLife: 0.45
+      });
+      spawnImpactSparks(mine.x, mine.y, '#fb923c');
+      spawnParticles(mine.x, mine.y, '#f43f5e', 24, 240);
+
+      // Destroy nearby worthless slag rocks inside plasma blast radius!
+      let rocksDestroyed = 0;
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (it.isJunk && Math.hypot(it.x - mine.x, it.y - mine.y) <= mine.blastRadius) {
+          spawnParticles(it.x, it.y, '#78716c', 12, 160);
+          items.splice(i, 1);
+          rocksDestroyed++;
+        }
+      }
+      if (rocksDestroyed > 0) {
+        addFloatingText(mine.x, mine.y + 22, `${rocksDestroyed} Atık Kaya Yok Oldu`, '#fdba74', 13);
+      }
+
+      // Drop any currently held cargo
+      if (hook.caughtItems.length > 0) {
+        for (const lost of hook.caughtItems) {
+          spawnParticles(mine.x, mine.y, lost.color, 10, 160);
+        }
+        hook.caughtItems = [];
+      }
+
+      if (shieldLvl >= 2) {
+        // Blast Shield Sv.2 (Darbe Sönümleyici): Hook does NOT break (no QTE) — only drops cargo & short knockback retract!
+        hook.state = 'retracting';
+        hook.length = Math.max(hook.baseLength, hook.length - 32);
+        addFloatingText(mine.x, mine.y - 18, '[KALKAN] KANCA KORUNDU (Yük Düştü)', '#f59e0b', 15);
+        setBanner(`[DARBE SÖNÜMLEYİCİ Sv.${shieldLvl}] Plazma mayını kancayı kıramadı, yük düştü`, '#f59e0b', 2.8);
+      } else {
+        // Sv.0–1: Hook breaks -> QTE Repair!
+        triggerHookBreak(mine.x, mine.y, 'plasma');
+      }
+    } else {
+      // Drifting EMP Mine in Aegis-7 Orbit
+      window.SoundFX.mineExplosion('emp');
+      screenShake = 11;
+      pulseWaves.push({
+        x: mine.x,
+        y: mine.y,
+        r: 14,
+        maxR: mine.blastRadius,
+        color: '#2dd4bf',
+        life: 0.45,
+        maxLife: 0.45
+      });
+      spawnImpactSparks(mine.x, mine.y, '#2dd4bf');
+      spawnParticles(mine.x, mine.y, '#ef4444', 18, 210);
+
+      // Drop carried cargo & retract
+      if (hook.caughtItems.length > 0) {
+        for (const lost of hook.caughtItems) {
+          spawnParticles(mine.x, mine.y, lost.color, 10, 150);
+        }
+        hook.caughtItems = [];
+      }
+      hook.state = 'retracting';
+
+      if (shieldLvl >= 1) {
+        // Blast Shield Sv.1+ (EMP Bastırıcı): Reduces EMP energy loss by 50%!
+        energy = Math.max(0, energy * 0.5);
+        addFloatingText(mine.x, mine.y - 18, '[EMP] -%50 ENERJİ // Yük Düştü', '#2dd4bf', 15);
+        setBanner(`[EMP BASTIRICI Sv.${shieldLvl}] EMP enerji kaybı %50 azaltıldı, yük düştü`, '#2dd4bf', 2.8);
+      } else {
+        // Sv.0: Drains Energy Bar to 0!
+        energy = 0;
+        addFloatingText(mine.x, mine.y - 18, '[EMP DARBESİ] ENERJİ SIFIRLANDI', '#ef4444', 15);
+        setBanner('[EMP MAYINI] Kanca yükünü düşürdü ve Enerji Barı sıfırlandı', '#ef4444', 3.0);
+      }
+    }
+  }
+
+  function triggerHookBreak(hx, hy, hazardType) {
+    if (getEffectiveKits() > 0) {
+      pendingKitsUsed += 1;
+      if (callbacks.onInventoryChanged) callbacks.onInventoryChanged();
+
+      window.SoundFX.emergencyKitSave();
+      spawnParticles(hx, hy, '#4ade80', 26, 200);
+      spawnParticles(hx, hy, '#ffffff', 10, 140);
+      addFloatingText(hx, hy, '[KİT] ACİL TAMİR KİTİ', '#2dd4bf', 16);
+      setBanner('[ACİL TAMİR KİTİ] Kırılma otomatik olarak onarıldı', '#2dd4bf', 3.2);
+
+      hook.state = 'swinging';
+      hook.length = hook.baseLength;
+      hook.caughtItems = [];
+      hook.hazardLevel = 0;
+      hook.hazardSlowed = false;
+      hook.inHazardZone = false;
+      hook.isOverchargedShot = false;
+      return;
+    }
+
+    hook.state = 'broken';
+    if (hazardType !== 'plasma') hook.hazardLevel = 100;
+    timerPaused = true;
+    screenShake = 13;
+
+    const burstColor = hazardType === 'freeze' ? '#7dd3fc' : (hazardType === 'plasma' ? '#f43f5e' : '#fb923c');
+    spawnImpactSparks(hx, hy, burstColor);
+    spawnParticles(hx, hy, burstColor, 26, 240);
+    if (hazardType !== 'plasma') window.SoundFX.hookBreak(hazardType);
+
+    const eff = getEffectiveInventory();
+    const half = window.GameData.REPAIR_COST_HALF;
+    const full = window.GameData.REPAIR_COST_FULL;
+
+    qte.active = true;
+    qte.mode = 'aim';
+    qte.cursor = 0.08;
+    qte.dir = 1;
+    qte.speed = 1.42;
+    qte.greenStart = 0.37;
+    qte.greenEnd = 0.63;
+    qte.result = null;
+    qte.hazardType = hazardType;
+    qte.costPaid = null;
+    qte.grantedOvercharge = false;
+    qte.insufficientForHalf = (eff.titanium < half.titanium || eff.circuit < half.circuit);
+    qte.insufficientForFull = (eff.titanium < full.titanium || eff.circuit < full.circuit);
+
+    setBanner(
+      hazardType === 'plasma'
+        ? '[PLAZMA MAYINI] PATLAMA: KANCA KIRILDI'
+        : (hazardType === 'freeze'
+          ? '[2. AŞAMA TEHLİKE] BOŞ KANCA DONARAK KIRILDI'
+          : '[2. AŞAMA TEHLİKE] BOŞ KANCA ERİYEREK KIRILDI'),
+      '#ef4444',
+      3.5
+    );
+
+    if (callbacks.onQTEUpdate) callbacks.onQTEUpdate({ ...qte });
+  }
+
+  function resolveQTE() {
+    if (!qte.active || qte.mode !== 'aim') return;
+
+    const state = getState();
+    const eff = getEffectiveInventory();
+    const success = qte.cursor >= qte.greenStart && qte.cursor <= qte.greenEnd;
+    qte.result = success ? 'success' : 'fail';
+
+    const targetCost = success
+      ? window.GameData.REPAIR_COST_HALF
+      : window.GameData.REPAIR_COST_FULL;
+
+    let paidInFull = true;
+    const paid = {};
+    for (const [mat, qty] of Object.entries(targetCost)) {
+      const avail = eff[mat] || 0;
+      if (avail < qty) paidInFull = false;
+      const deducted = Math.min(avail, qty);
+      if (deducted > 0) {
+        pendingSpent[mat] = (pendingSpent[mat] || 0) + deducted;
+      }
+      paid[mat] = deducted;
+    }
+    qte.costPaid = paid;
+
+    let repairDur = success ? 1.0 : 3.0;
+    if (!paidInFull) repairDur += 1.5;
+
+    if (success) {
+      pendingQteSuccesses += 1;
+      if (paidInFull && state.abilities && state.abilities.overchargedQte) {
+        overchargedShots = window.GameData.ABILITIES.overchargedQte.charges;
+        qte.grantedOvercharge = true;
+        setBanner('[QTE BAŞARILI] 1 sn Tamir + 2 Aşırı Şarjlı Atış', '#f59e0b', 2.8);
+      } else if (!paidInFull) {
+        setBanner(`[UYARI] Malzeme Yetersiz // Ek +1.5 sn Acil Onarım (${repairDur.toFixed(1)} sn)`, '#f59e0b', 3.0);
+      } else {
+        setBanner('[QTE BAŞARILI] Makine tamir ediliyor (1 sn // %50 Tasarruf)', '#2dd4bf', 2.2);
+      }
+      window.SoundFX.qteSuccess();
+    } else {
+      pendingQteFails += 1;
+      window.SoundFX.qteFail();
+      setBanner(
+        !paidInFull
+          ? `[QTE HATA] Malzeme Yetersiz // Acil Onarım (${repairDur.toFixed(1)} sn)`
+          : '[QTE HATA] 3 sn Tamir Cezası (Süre akıyor)',
+        '#ef4444',
+        3.0
+      );
+    }
+
+    qte.active = false;
+    qte.mode = 'aim';
+    timerPaused = false;
+
+    hook.state = 'repairing';
+    hook.length = hook.baseLength;
+    hook.caughtItems = [];
+    hook.hazardLevel = 0;
+    hook.hazardSlowed = false;
+    hook.inHazardZone = false;
+    hook.isOverchargedShot = false;
+    hook.repairDuration = repairDur;
+    hook.repairRemaining = repairDur;
+    hook.repairSuccess = success && paidInFull;
+
+    if (callbacks.onQTEResolved) callbacks.onQTEResolved(success);
+    if (callbacks.onInventoryChanged) callbacks.onInventoryChanged();
+    if (callbacks.onQTEUpdate) callbacks.onQTEUpdate(null);
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+  }
+
+  function finishRigRepair() {
+    hook.state = 'swinging';
+    hook.length = hook.baseLength;
+    hook.repairRemaining = 0;
+    hook.hazardLevel = 0;
+    hook.hazardSlowed = false;
+    spawnParticles(hook.originX, hook.originY, '#4ade80', 10, 95);
+    addFloatingText(
+      hook.originX,
+      phase === 'core' ? hook.originY + 54 : hook.originY - 36,
+      'KANCA HAZIR!',
+      '#4ade80',
+      14
+    );
+  }
+
+  function update(dt) {
+    if (paused) return;
+
+    elapsed += dt;
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 30);
+    if (rigRecoil > 0) rigRecoil = Math.max(0, rigRecoil - dt * 7.2);
+    if (statusBanner.timer > 0) statusBanner.timer = Math.max(0, statusBanner.timer - dt);
+
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const p = fxParticles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.95;
+      p.vy *= 0.95;
+      p.life -= dt;
+      if (p.life <= 0) fxParticles.splice(i, 1);
+    }
+    for (let i = sparkStreaks.length - 1; i >= 0; i--) {
+      const sp = sparkStreaks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.92;
+      sp.vy *= 0.92;
+      sp.life -= dt;
+      if (sp.life <= 0) sparkStreaks.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 38 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+    for (let i = pulseWaves.length - 1; i >= 0; i--) {
+      const w = pulseWaves[i];
+      w.life -= dt;
+      const t = 1 - Math.max(0, w.life / w.maxLife);
+      w.r = 16 + (w.maxR - 16) * t;
+      if (w.life <= 0) pulseWaves.splice(i, 1);
+    }
+    for (let i = magnetArcs.length - 1; i >= 0; i--) {
+      magnetArcs[i].life -= dt;
+      if (magnetArcs[i].life <= 0) magnetArcs.splice(i, 1);
+    }
+    for (let i = hookTrail.length - 1; i >= 0; i--) {
+      hookTrail[i].life -= dt * 5.2;
+      if (hookTrail[i].life <= 0) hookTrail.splice(i, 1);
+    }
+
+    if (qte.active) {
+      if (qte.mode === 'aim') {
+        qte.cursor += qte.dir * qte.speed * dt;
+        if (qte.cursor >= 1) {
+          qte.cursor = 1;
+          qte.dir = -1;
+        } else if (qte.cursor <= 0) {
+          qte.cursor = 0;
+          qte.dir = 1;
+        }
+      }
+      if (callbacks.onQTEUpdate) callbacks.onQTEUpdate(qte.active ? { ...qte } : null);
+      return;
+    }
+
+    if (zoneCleared) {
+      if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+      return;
+    }
+
+    if (hitStopTimer > 0) {
+      hitStopTimer = Math.max(0, hitStopTimer - dt);
+      return;
+    }
+
+    if (!timerPaused) {
+      timeRemaining -= dt;
+      missionElapsed += dt;
+      energy = Math.min(MAX_ENERGY, energy + ENERGY_REGEN_PER_SEC * dt);
+      if (timeWarpTimer > 0) timeWarpTimer = Math.max(0, timeWarpTimer - dt);
+      if (thermalMemoryTimer > 0) thermalMemoryTimer = Math.max(0, thermalMemoryTimer - dt);
+
+      if (rareEventScheduled && !rareEventTriggered && missionElapsed >= rareEventTriggerTime) {
+        triggerRareEvent();
+      }
+
+      if (timeRemaining <= 0) {
+        timeRemaining = 0;
+        if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+        stopMission(true);
+        return;
+      }
+    }
+
+    const state = getState();
+    const twCfg = getTimeWarpCfg(state);
+    const orbitSpeedMult = (phase === 'orbit' && timeWarpTimer > 0 && twCfg) ? twCfg.orbitSlowMult : 1.0;
+
+    if (planet.hazard) {
+      for (const ap of ambientParticles) {
+        ap.x += ap.vx * dt;
+        ap.y += ap.vy * dt;
+        if (phase === 'orbit') {
+          if (ap.x > W + 10) ap.x = -10;
+          if (ap.y > H * planet.orbitHazardRatio) ap.y = 4;
+        } else {
+          if (ap.y < H * planet.coreHazardRatio) {
+            ap.y = H - 6;
+            ap.x = Math.random() * W;
+          }
+        }
+      }
+    }
+
+    // Move drifting EMP mines in Aegis-7 Orbit (Patlama Kalkanı Sv.1+: -20% EMP mine speed!)
+    const empShieldSlow = (state.upgrades.blastShield || 0) >= 1 ? 0.80 : 1.0;
+    for (const m of mines) {
+      if (m.type === 'emp') {
+        m.x += m.vx * orbitSpeedMult * empShieldSlow * dt;
+        if (m.vx > 0 && m.x > W + 45) m.x = -45;
+        if (m.vx < 0 && m.x < -45) m.x = W + 45;
+      }
+    }
+
+    // Move Orbit rare event: Fast Cargo Drone
+    if (cargoDrone) {
+      cargoDrone.x += cargoDrone.vx * orbitSpeedMult * dt;
+      cargoDrone.bobPhase += dt * 5.2;
+      cargoDrone.y += Math.sin(cargoDrone.bobPhase) * 14 * dt;
+      if (Math.random() < 0.6) {
+        spawnParticles(cargoDrone.x - Math.sign(cargoDrone.vx) * 20, cargoDrone.y, '#38bdf8', 1, 45);
+      }
+      if ((cargoDrone.vx > 0 && cargoDrone.x > W + 90) || (cargoDrone.vx < 0 && cargoDrone.x < -90)) {
+        cargoDrone = null;
+      }
+    }
+
+    for (const it of items) {
+      if (it.shiningTimer > 0) {
+        it.shiningTimer = Math.max(0, it.shiningTimer - dt);
+      }
+      if (phase === 'orbit') {
+        it.x += it.vx * orbitSpeedMult * dt;
+        it.rot += it.rotSpeed * orbitSpeedMult * dt;
+        if (it.vx > 0 && it.x > W + 45) it.x = -45;
+        if (it.vx < 0 && it.x < -45) it.x = W + 45;
+      }
+      if (Math.abs(it.magVx) > 1 || Math.abs(it.magVy) > 1) {
+        it.x = Math.max(36, Math.min(W - 36, it.x + it.magVx * dt));
+        const minY = phase === 'core' ? hook.originY + 50 : 36;
+        const maxY = phase === 'core' ? H - 36 : hook.originY - 50;
+        it.y = Math.max(minY, Math.min(maxY, it.y + it.magVy * dt));
+        it.magVx *= Math.pow(0.03, dt);
+        it.magVy *= Math.pow(0.03, dt);
+      }
+    }
+
+    const capacity = state.upgrades.multiGrab || 1;
+    const winchCfg = window.GameData.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1 };
+    const winchMult = winchCfg.speedMult || 1;
+    const viewportSpeedScale = Math.max(1.0, Math.min(1.45, H / 640));
+
+    const curTip = getHookTip();
+    const hazardType = planet.hazard ? (phase === 'orbit' ? 'freeze' : 'melt') : null;
+    const inZoneNow = planet.hazard
+      ? (phase === 'orbit' ? curTip.y < H * planet.orbitHazardRatio : curTip.y > H * planet.coreHazardRatio)
+      : false;
+    let boundaryDragMult = 1.0;
+    if (inZoneNow && hazardType) {
+      const upgKey = hazardType === 'freeze' ? 'thermalCoating' : 'heatShield';
+      const lvl = state.upgrades[upgKey] || 0;
+      const lvlCfg = window.GameData.UPGRADES[upgKey].levels[lvl];
+      if (!lvlCfg.removesBoundaryDrag && lvlCfg.fillMultiplier > 0) {
+        boundaryDragMult = 0.82;
+      }
+    }
+
+    // Hook motion
+    if (hook.state === 'repairing') {
+      hook.repairRemaining -= dt;
+      if (hook.repairRemaining <= 0) {
+        finishRigRepair();
+      }
+    } else if (hook.state === 'swinging') {
+      const coreSwingMult = (phase === 'core' && timeWarpTimer > 0 && twCfg) ? twCfg.coreSwingMult : 1.0;
+      hook.angle += hook.swingDir * hook.swingSpeed * coreSwingMult * dt;
+      if (hook.angle >= hook.maxAngle) {
+        hook.angle = hook.maxAngle;
+        hook.swingDir = -1;
+      } else if (hook.angle <= hook.minAngle) {
+        hook.angle = hook.minAngle;
+        hook.swingDir = 1;
+      }
+      hook.clawOpen = 0.45 + Math.sin(elapsed * 4) * 0.06;
+    } else if (hook.state === 'extending') {
+      const overchargeMult = hook.isOverchargedShot ? 1.40 : 1.0;
+      hook.length += hook.launchSpeed * viewportSpeedScale * winchMult * overchargeMult * boundaryDragMult * dt;
+      hook.clawOpen += (0.82 - hook.clawOpen) * Math.min(1, dt * 16);
+
+      const tip = getHookTip();
+      hookTrail.push({ x: tip.x, y: tip.y, life: 1.0, overcharged: hook.isOverchargedShot });
+      if (hookTrail.length > 14) hookTrail.shift();
+
+      if (hook.isOverchargedShot && Math.random() < 0.65) {
+        spawnParticles(tip.x, tip.y, '#f59e0b', 1, 65);
+      }
+
+      // Check Aegis-7 Mine Collisions first!
+      let hitMine = false;
+      for (let i = mines.length - 1; i >= 0; i--) {
+        const m = mines[i];
+        if (Math.hypot(tip.x - m.x, tip.y - m.y) <= m.radius + 17) {
+          mines.splice(i, 1);
+          handleMineHit(m);
+          hitMine = true;
+          break;
+        }
+      }
+
+      if (!hitMine && hook.state === 'extending') {
+        // Check Orbit Rare Event: Fast Cargo Drone
+        if (cargoDrone && hook.caughtItems.length < capacity) {
+          const dDist = Math.hypot(tip.x - cargoDrone.x, tip.y - cargoDrone.y);
+          if (dDist <= cargoDrone.radius + 22) {
+            const caughtDrone = cargoDrone;
+            cargoDrone = null;
+            hook.caughtItems.push(caughtDrone);
+            const count = hook.caughtItems.length;
+
+            hitStopTimer = 0.042;
+            screenShake = Math.max(screenShake, 8.5);
+            spawnImpactSparks(caughtDrone.x, caughtDrone.y, '#facc15');
+            window.SoundFX.grabItem(count, false);
+            addFloatingText(caughtDrone.x, caughtDrone.y - 18, '[DRON] KARGO DRONU YAKALANDI', '#f59e0b', 16);
+
+            if (count >= 3 && callbacks.onBadgeTrigger) {
+              callbacks.onBadgeTrigger('triple_hunter');
+            }
+            if (hook.caughtItems.length >= capacity) {
+              hook.state = 'retracting';
+            }
+          }
+        }
+
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (hook.caughtItems.length >= capacity) break;
+          const it = items[i];
+          const dist = Math.hypot(tip.x - it.x, tip.y - it.y);
+          if (dist <= it.radius + 20) {
+            items.splice(i, 1);
+            if (it.shiningTimer > 0) {
+              it.yieldMultiplier = 2;
+              it.wasShiningCatch = true;
+              it.shiningTimer = 0;
+            }
+            hook.caughtItems.push(it);
+            const count = hook.caughtItems.length;
+
+            hitStopTimer = 0.036;
+            screenShake = Math.max(screenShake, it.wasShiningCatch ? 8.5 : (it.isRare ? 7.5 : 5.2));
+            spawnImpactSparks(it.x, it.y, it.wasShiningCatch ? '#fde047' : it.color);
+            window.SoundFX.grabItem(count, it.isJunk);
+
+            if (it.isJunk) {
+              addFloatingText(it.x, it.y - 14, `${it.name} (+20E)`, '#f59e0b', 14);
+            } else if (it.wasShiningCatch) {
+              addFloatingText(it.x, it.y - 16, `[2x PARLAYAN] ${it.name}`, '#fbbf24', 16);
+            } else if (count === 1) {
+              addFloatingText(it.x, it.y - 14, `${it.name}`, it.color, 14);
+            } else if (count === 2) {
+              addFloatingText(it.x, it.y - 16, `2x ÇOKLU // ${it.name}`, '#2dd4bf', 15);
+            } else {
+              addFloatingText(it.x, it.y - 18, `3x ÜÇLÜ PENÇE // ${it.name}`, '#f59e0b', 16);
+            }
+
+            if (count >= 3 && callbacks.onBadgeTrigger) {
+              callbacks.onBadgeTrigger('triple_hunter');
+            }
+
+            if (hook.caughtItems.length >= capacity) {
+              hook.state = 'retracting';
+              break;
+            }
+          }
+        }
+      }
+
+      if (hook.state === 'extending') {
+        const margin = 18;
+        const maxCable = Math.hypot(W, H);
+        if (tip.x <= margin || tip.x >= W - margin || tip.y <= margin || tip.y >= H - margin || hook.length > maxCable) {
+          hook.state = 'retracting';
+        }
+      }
+    } else if (hook.state === 'retracting') {
+      hook.clawOpen += ((hook.caughtItems.length > 0 ? 0.06 : 0.24) - hook.clawOpen) * Math.min(1, dt * 18);
+
+      const totalWeight = hook.caughtItems.reduce((sum, it) => sum + it.weight, 0);
+      const multiLoadDrag = hook.caughtItems.length >= 2 ? (hook.caughtItems.length - 1) * 0.16 : 0;
+      let retractSpeed = hook.caughtItems.length === 0
+        ? hook.baseRetractSpeed * viewportSpeedScale * 1.18 * winchMult
+        : (hook.baseRetractSpeed * viewportSpeedScale * winchMult) / (1 + totalWeight * 0.58 + multiLoadDrag);
+
+      retractSpeed *= boundaryDragMult;
+      if (hook.hazardSlowed) {
+        retractSpeed *= 0.30;
+      }
+
+      hook.length -= retractSpeed * dt;
+
+      // Drifting EMP mines in Orbit can also strike the hook while retracting!
+      if (planet.mines && phase === 'orbit' && hook.length > hook.baseLength + 20) {
+        const tip = getHookTip();
+        for (let i = mines.length - 1; i >= 0; i--) {
+          const m = mines[i];
+          if (Math.hypot(tip.x - m.x, tip.y - m.y) <= m.radius + 16) {
+            mines.splice(i, 1);
+            handleMineHit(m);
+            break;
+          }
+        }
+      }
+
+      if (hook.length <= hook.baseLength) {
+        hook.length = hook.baseLength;
+        if (hook.caughtItems.length > 0) {
+          let matIndex = 0;
+          let junkEnergyTotal = 0;
+
+          for (const it of hook.caughtItems) {
+            if (it.isCargoDrone) {
+              pendingCollected[it.matId] = (pendingCollected[it.matId] || 0) + 1;
+              pendingTotalCollected += 1;
+              energy = MAX_ENERGY;
+
+              window.SoundFX.depositMaterial(true, matIndex);
+              window.SoundFX.energyGain();
+              spawnParticles(hook.originX, hook.originY, '#facc15', 22, 165);
+              addFloatingText(
+                hook.originX,
+                hook.originY - 38 - matIndex * 22,
+                `[DRON] +1 ${it.name} & TAM ENERJİ`,
+                '#f59e0b',
+                16
+              );
+              if (callbacks.onBadgeTrigger) callbacks.onBadgeTrigger('loot_hunter');
+              matIndex++;
+            } else if (it.isJunk) {
+              junkEnergyTotal += (it.energyReward || 20);
+            } else {
+              const qty = it.yieldMultiplier || 1;
+              pendingCollected[it.matId] = (pendingCollected[it.matId] || 0) + qty;
+              pendingTotalCollected += qty;
+
+              window.SoundFX.depositMaterial(it.isRare || it.wasShiningCatch, matIndex);
+              spawnParticles(hook.originX, hook.originY, it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'), it.wasShiningCatch ? 20 : (it.isRare ? 16 : 10), 145);
+              const floatY = phase === 'core'
+                ? hook.originY - 22 - matIndex * 22
+                : hook.originY - 34 - matIndex * 22;
+              addFloatingText(
+                hook.originX + (matIndex - 0.5) * 14,
+                floatY,
+                it.wasShiningCatch ? `+${qty} ${it.name} (2x PARLAYAN!)` : `+${qty} ${it.name}`,
+                it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'),
+                (it.isRare || it.wasShiningCatch) ? 17 : 15
+              );
+              if (it.wasShiningCatch && callbacks.onBadgeTrigger) {
+                callbacks.onBadgeTrigger('loot_hunter');
+              }
+              matIndex++;
+            }
+          }
+
+          if (junkEnergyTotal > 0) {
+            energy = Math.min(MAX_ENERGY, energy + junkEnergyTotal);
+            window.SoundFX.energyGain();
+            spawnParticles(hook.originX, hook.originY, '#facc15', 14, 140);
+            addFloatingText(
+              hook.originX,
+              phase === 'core' ? hook.originY + 42 : hook.originY - 56,
+              `+${junkEnergyTotal} ENERJİ (Hurda Dönüştürücü)`,
+              '#facc15',
+              15
+            );
+          }
+
+          if (matIndex > 0) {
+            if (callbacks.onInventoryChanged) callbacks.onInventoryChanged();
+          }
+
+          if (countRemainingCollectibles() === 0 && !clearedAnnounced) {
+            clearedAnnounced = true;
+            zoneCleared = true;
+            timerPaused = true;
+            window.SoundFX.shipBuildStage();
+            if (callbacks.onBadgeTrigger) callbacks.onBadgeTrigger('full_clear');
+            if (callbacks.onZoneCleared) {
+              callbacks.onZoneCleared({
+                phase,
+                planetId: planet ? planet.id : 'aethel',
+                collected: { ...pendingCollected },
+                timeRemaining
+              });
+            }
+          }
+        }
+        hook.caughtItems = [];
+        hook.hazardSlowed = false;
+        hook.isOverchargedShot = false;
+        hook.state = 'swinging';
+      }
+    }
+
+    updateHazard(dt, state);
+
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+  }
+
+  function updateHazard(dt, state) {
+    if (!planet.hazard) {
+      hook.hazardLevel = 0;
+      hook.inHazardZone = false;
+      return;
+    }
+
+    const tip = getHookTip();
+    const hazardType = phase === 'orbit' ? 'freeze' : 'melt';
+    const inZone = phase === 'orbit'
+      ? tip.y < H * planet.orbitHazardRatio
+      : tip.y > H * planet.coreHazardRatio;
+
+    hook.inHazardZone = inZone;
+
+    const upgradeKey = hazardType === 'freeze' ? 'thermalCoating' : 'heatShield';
+    const lvl = state.upgrades[upgradeKey] || 0;
+    const fillMult = window.GameData.UPGRADES[upgradeKey].levels[lvl].fillMultiplier;
+    const memoryMult = thermalMemoryTimer > 0 ? 0.50 : 1.0;
+
+    if (inZone && (hook.state === 'extending' || hook.state === 'retracting') && fillMult > 0) {
+      const baseFillRate = 100;
+      hook.hazardLevel = Math.min(100, hook.hazardLevel + baseFillRate * fillMult * memoryMult * dt);
+
+      window.SoundFX.hazardAlarm(hazardType, hook.hazardLevel / 100);
+      if (Math.random() < 0.5) {
+        spawnParticles(tip.x, tip.y, hazardType === 'freeze' ? '#7dd3fc' : '#fb923c', 1, 55);
+      }
+
+      if (hook.hazardLevel >= 100) {
+        if (hook.caughtItems.length > 0) {
+          if (!hook.hazardSlowed) {
+            hook.hazardSlowed = true;
+            hook.state = 'retracting';
+            screenShake = 6;
+            window.SoundFX.stageOneSlow(hazardType);
+            setBanner(
+              hazardType === 'freeze'
+                ? '1. AŞAMA DONMA: KANCA YÜKLÜ — KIRILMADI AMA ÇEKİM YAVAŞLADI!'
+                : '1. AŞAMA ERİME: KANCA YÜKLÜ — KIRILMADI AMA ÇEKİM YAVAŞLADI!',
+              '#facc15',
+              3.0
+            );
+            addFloatingText(tip.x, tip.y, 'AĞIR YAVAŞLAMA!', '#facc15', 16);
+          }
+        } else {
+          triggerHookBreak(tip.x, tip.y, hazardType);
+        }
+      }
+    } else if (!inZone) {
+      hook.hazardLevel = Math.max(0, hook.hazardLevel - 56 * dt);
+      if (hook.hazardLevel <= 0 && hook.hazardSlowed) {
+        hook.hazardSlowed = false;
+        addFloatingText(tip.x, tip.y - 14, 'HIZ NORMALE DÖNDÜ!', '#4ade80', 14);
+      }
+    }
+  }
+
+  function getMissionSnapshot() {
+    const state = getState();
+    const capacity = state.upgrades.multiGrab || 1;
+    const hazardType = planet && planet.hazard ? (phase === 'orbit' ? 'freeze' : 'melt') : null;
+    const protectionLvl = hazardType === 'freeze'
+      ? state.upgrades.thermalCoating
+      : (hazardType === 'melt' ? state.upgrades.heatShield : 0);
+
+    return {
+      planetId: planet ? planet.id : 'aethel',
+      planetName: planet ? planet.name : 'Aethel',
+      planetMines: !!(planet && planet.mines),
+      phase,
+      paused,
+      timeRemaining,
+      timerPaused: timerPaused || paused,
+      hazardType,
+      hazardLevel: hook.hazardLevel,
+      hazardSlowed: hook.hazardSlowed,
+      inHazardZone: hook.inHazardZone,
+      protectionLevel: protectionLvl,
+      blastShieldLevel: state.upgrades.blastShield || 0,
+      blastShieldArmor,
+      mineCount: mines.length,
+      caughtCount: hook.caughtItems.length,
+      capacity,
+      hookState: hook.state,
+      hookRepairRemaining: hook.state === 'repairing' ? hook.repairRemaining : 0,
+      remainingItems: countRemainingCollectibles(),
+      initialItemCount,
+      earlyExitLockRemaining: Math.max(0, 15 - missionElapsed),
+      zoneCleared,
+      energy,
+      maxEnergy: MAX_ENERGY,
+      timeWarpTimer,
+      timeWarpLevel: state.abilities.timeWarp || 0,
+      magneticPulseLevel: state.abilities.magneticPulse || 0,
+      thermalMemoryTimer,
+      overchargedShots,
+      emergencyKits: getEffectiveKits(),
+      abilities: { ...(state.abilities || {}) },
+      runCollected: { ...pendingCollected }
+    };
+  }
+
+  // ==================== RENDERING ====================
+
+  function draw() {
+    ctx.save();
+    if (screenShake > 0.2) {
+      const sx = (Math.random() - 0.5) * screenShake;
+      const sy = (Math.random() - 0.5) * screenShake;
+      ctx.translate(sx, sy);
+    }
+
+    if (phase === 'core') {
+      drawCoreBackground();
+    } else {
+      drawOrbitBackground();
+    }
+
+    drawDepthAndHazardOverlays();
+    drawPulseWavesAndArcs();
+    drawMines();
+    drawFieldItems();
+    drawHookAndRig();
+    drawParticlesAndTexts();
+    drawTimeWarpVignette();
+    drawCanvasBanner();
+
+    ctx.restore();
+  }
+
+  function drawTacticalGrid() {
+    ctx.save();
+    const step = 80;
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.042)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = step; x < W; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+    }
+    for (let y = step; y < H; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+
+    // Subtle crosshair ticks at grid intersections
+    ctx.strokeStyle = 'rgba(229, 234, 240, 0.075)';
+    ctx.beginPath();
+    for (let x = step; x < W; x += step * 2) {
+      for (let y = step; y < H; y += step * 2) {
+        ctx.moveTo(x - 4, y);
+        ctx.lineTo(x + 4, y);
+        ctx.moveTo(x, y - 4);
+        ctx.lineTo(x, y + 4);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlanetParallaxSilhouettes(baseY, isOrbit) {
+    ctx.save();
+    const drift = Math.sin(elapsed * 0.14) * 14;
+    if (planet.id === 'aethel') {
+      // Dusty slate layered rocky mesa silhouettes
+      ctx.fillStyle = isOrbit ? 'rgba(28, 33, 44, 0.55)' : 'rgba(22, 26, 36, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= W + 60; x += 55) {
+        const h = 18 + Math.sin((x + drift) * 0.011) * 14 + Math.cos((x - drift) * 0.029) * 8;
+        ctx.lineTo(x, baseY - h);
+      }
+      ctx.lineTo(W, baseY + 12);
+      ctx.lineTo(0, baseY + 12);
+      ctx.closePath();
+      ctx.fill();
+    } else if (planet.id === 'cryopyre') {
+      if (isOrbit) {
+        // Glacial mist bands in upper atmosphere
+        const mistGrad = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+        mistGrad.addColorStop(0, 'rgba(45, 212, 191, 0.11)');
+        mistGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.05)');
+        mistGrad.addColorStop(1, 'rgba(10, 12, 16, 0)');
+        ctx.fillStyle = mistGrad;
+        ctx.fillRect(0, 0, W, H * 0.55);
+      } else {
+        // Volcanic ember glow from deep core & jagged basalt crags
+        const ember = ctx.createLinearGradient(0, H * 0.68, 0, H);
+        ember.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        ember.addColorStop(1, 'rgba(239, 68, 68, 0.18)');
+        ctx.fillStyle = ember;
+        ctx.fillRect(0, H * 0.68, W, H * 0.32);
+
+        ctx.fillStyle = 'rgba(34, 18, 16, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        for (let x = 0; x <= W + 40; x += 40) {
+          const spike = 14 + Math.abs(Math.sin((x + drift * 0.6) * 0.02)) * 22;
+          ctx.lineTo(x, baseY - spike);
+        }
+        ctx.lineTo(W, baseY + 12);
+        ctx.lineTo(0, baseY + 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      // Aegis-7: Distant broken warship hull & metallic wreckage silhouettes
+      ctx.fillStyle = 'rgba(28, 34, 42, 0.68)';
+      const wrecks = [
+        { x: W * 0.14 + drift * 0.4, w: 120, h: 34, tilt: -0.18 },
+        { x: W * 0.78 - drift * 0.5, w: 150, h: 40, tilt: 0.14 },
+        { x: W * 0.48 + drift * 0.2, w: 96, h: 24, tilt: -0.08 }
+      ];
+      for (const wr of wrecks) {
+        ctx.save();
+        ctx.translate(wr.x, baseY - 6);
+        ctx.rotate(wr.tilt);
+        ctx.beginPath();
+        ctx.moveTo(-wr.w * 0.5, 10);
+        ctx.lineTo(-wr.w * 0.42, -wr.h * 0.7);
+        ctx.lineTo(-wr.w * 0.12, -wr.h);
+        ctx.lineTo(wr.w * 0.18, -wr.h * 0.55);
+        ctx.lineTo(wr.w * 0.48, -wr.h * 0.85);
+        ctx.lineTo(wr.w * 0.5, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(138, 151, 170, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCoreBackground() {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, hook.originY);
+    skyGrad.addColorStop(0, '#080a0e');
+    skyGrad.addColorStop(1, planet.id === 'cryopyre' ? '#191214' : (planet.id === 'aegis7' ? '#13171e' : '#12161e'));
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, hook.originY);
+
+    for (const s of stars) {
+      if (s.y > hook.originY - 8) continue;
+      const alpha = 0.25 + 0.45 * Math.sin(elapsed * s.speed + s.twinkle);
+      ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawPlanetParallaxSilhouettes(hook.originY, false);
+
+    const crustGrad = ctx.createLinearGradient(0, hook.originY, 0, H);
+    if (planet.id === 'cryopyre') {
+      crustGrad.addColorStop(0, '#191314');
+      crustGrad.addColorStop(0.55, '#241312');
+      crustGrad.addColorStop(1, '#32100d');
+    } else if (planet.id === 'aegis7') {
+      crustGrad.addColorStop(0, '#14171d');
+      crustGrad.addColorStop(0.55, '#101318');
+      crustGrad.addColorStop(1, '#0b0d11');
+    } else {
+      crustGrad.addColorStop(0, '#151921');
+      crustGrad.addColorStop(0.55, '#10131a');
+      crustGrad.addColorStop(1, '#0b0d12');
+    }
+    ctx.fillStyle = crustGrad;
+    ctx.fillRect(0, hook.originY, W, H - hook.originY);
+
+    drawTacticalGrid();
+
+    // Subtle geological strata
+    ctx.strokeStyle = 'rgba(229,234,240,0.032)';
+    ctx.lineWidth = 1.2;
+    for (let y = hook.originY + 66; y < H; y += 78) {
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 44) {
+        const wy = y + Math.sin(x * 0.014 + y) * 6;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+    }
+
+    // Armored industrial surface ridge
+    ctx.fillStyle = '#1e2530';
+    ctx.beginPath();
+    ctx.moveTo(0, hook.originY + 8);
+    for (let x = 0; x <= W; x += 32) {
+      const bump = Math.sin(x * 0.03) * 4 + Math.cos(x * 0.07) * 2.5;
+      ctx.lineTo(x, hook.originY - 2 + bump);
+    }
+    ctx.lineTo(W, hook.originY + 12);
+    ctx.lineTo(0, hook.originY + 12);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, hook.originY + 4);
+    ctx.lineTo(W, hook.originY + 4);
+    ctx.stroke();
+  }
+
+  function drawOrbitBackground() {
+    const spaceGrad = ctx.createLinearGradient(0, 0, 0, H);
+    spaceGrad.addColorStop(0, '#07090d');
+    spaceGrad.addColorStop(0.68, planet.id === 'cryopyre' ? '#0e1a22' : (planet.id === 'aegis7' ? '#11151b' : '#0f131b'));
+    spaceGrad.addColorStop(1, '#191f29');
+    ctx.fillStyle = spaceGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    for (const s of stars) {
+      if (s.y > hook.originY + 8) continue;
+      const alpha = 0.28 + 0.52 * Math.sin(elapsed * s.speed + s.twinkle);
+      ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawTacticalGrid();
+
+    // Subtle radar orbital arcs
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.055)';
+    ctx.lineWidth = 1;
+    for (let r = 160; r <= Math.max(W, H) * 0.72; r += 90) {
+      ctx.beginPath();
+      ctx.arc(W / 2, H + 120, r + 100, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+
+    drawPlanetParallaxSilhouettes(hook.originY + 8, true);
+
+    const surfGrad = ctx.createLinearGradient(0, hook.originY - 12, 0, H);
+    surfGrad.addColorStop(0, '#1e2530');
+    surfGrad.addColorStop(1, '#0b0e13');
+    ctx.fillStyle = surfGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, hook.originY + 24);
+    ctx.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = planet.mines
+      ? 'rgba(245, 158, 11, 0.5)'
+      : 'rgba(45, 212, 191, 0.42)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, hook.originY + 24);
+    ctx.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
+    ctx.stroke();
+  }
+
+  function drawDepthAndHazardOverlays() {
+    if (!planet.hazard) {
+      const lineY = phase === 'orbit' ? H * planet.orbitDeepRatio : H * planet.coreDeepRatio;
+      const rareMat = window.GameData.MATERIALS[phase === 'orbit' ? planet.orbitUnique : planet.coreUnique];
+      ctx.save();
+      ctx.strokeStyle = rareMat.color + '55';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, lineY);
+      ctx.lineTo(W, lineY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = rareMat.color;
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.fillText(
+        phase === 'orbit'
+          ? `[UZAK YÖRÜNGE] ${trUpper(rareMat.name)} KATMANI`
+          : `[DERİN KATMAN] ${trUpper(rareMat.name)} DAMARI`,
+        16,
+        phase === 'orbit' ? lineY - 8 : lineY + 15
+      );
+      ctx.restore();
+      return;
+    }
+
+    if (phase === 'orbit') {
+      const lineY = H * planet.orbitHazardRatio;
+      const frostGrad = ctx.createLinearGradient(0, 0, 0, lineY);
+      frostGrad.addColorStop(0, 'rgba(45, 212, 191, 0.24)');
+      frostGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.11)');
+      frostGrad.addColorStop(1, 'rgba(56, 189, 248, 0.03)');
+      ctx.fillStyle = frostGrad;
+      ctx.fillRect(0, 0, W, lineY);
+
+      for (const ap of ambientParticles) {
+        ctx.fillStyle = `rgba(186, 230, 253, ${ap.alpha})`;
+        ctx.beginPath();
+        ctx.arc(ap.x, ap.y, ap.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = hook.inHazardZone ? '#67e8f9' : 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = hook.inHazardZone ? 2.5 : 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, lineY);
+      ctx.lineTo(W, lineY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(10, 14, 20, 0.9)';
+      ctx.fillRect(14, lineY - 25, 300, 19);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(14, lineY - 25, 300, 19);
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.fillText('[DONMA SINIRI // -210C] KRİYO-ÇEKİRDEK', 22, lineY - 12);
+      ctx.restore();
+    } else {
+      const lineY = H * planet.coreHazardRatio;
+      const magmaGrad = ctx.createLinearGradient(0, lineY, 0, H);
+      magmaGrad.addColorStop(0, 'rgba(245, 158, 11, 0.05)');
+      magmaGrad.addColorStop(0.35, 'rgba(234, 88, 12, 0.16)');
+      magmaGrad.addColorStop(1, 'rgba(239, 68, 68, 0.34)');
+      ctx.fillStyle = magmaGrad;
+      ctx.fillRect(0, lineY, W, H - lineY);
+
+      for (const ap of ambientParticles) {
+        ctx.fillStyle = `rgba(251, 146, 60, ${ap.alpha})`;
+        ctx.beginPath();
+        ctx.arc(ap.x, ap.y, ap.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = hook.inHazardZone ? '#f59e0b' : 'rgba(239, 68, 68, 0.78)';
+      ctx.lineWidth = hook.inHazardZone ? 2.5 : 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, lineY);
+      ctx.lineTo(W, lineY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(22, 11, 10, 0.9)';
+      ctx.fillRect(14, lineY + 6, 302, 19);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(14, lineY + 6, 302, 19);
+      ctx.fillStyle = '#fdba74';
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.fillText('[ERİME SINIRI // +1400C] MAGMA ALAŞIMI', 22, lineY + 19);
+      ctx.restore();
+    }
+  }
+
+  function drawMines() {
+    if (!mines.length) return;
+
+    for (const m of mines) {
+      const blink = 0.5 + 0.5 * Math.sin(elapsed * 7.2 + m.pulse);
+      const isPlasma = m.type === 'plasma';
+      ctx.save();
+      ctx.translate(m.x, m.y);
+
+      // Compact, accurate real-contact warning frame (no giant confusing blast-radius circle!)
+      const contactR = m.radius + 11;
+      ctx.save();
+      ctx.rotate(elapsed * (isPlasma ? 0.55 : -0.75) + m.pulse);
+      ctx.strokeStyle = isPlasma
+        ? `rgba(239, 68, 68, ${(0.52 + blink * 0.35).toFixed(2)})`
+        : `rgba(45, 212, 191, ${(0.52 + blink * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, contactR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 4 crisp tactical corner bracket ticks marking exact contact boundary
+      const br = contactR + 2;
+      const tick = 5;
+      ctx.strokeStyle = isPlasma ? 'rgba(239, 68, 68, 0.72)' : 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = 1.4;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const cx = sx * (br * 0.78);
+        const cy = sy * (br * 0.78);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - sy * tick);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx - sx * tick, cy);
+        ctx.stroke();
+      }
+
+      // Spiked spherical steel mine body
+      const spikeCount = 8;
+      ctx.strokeStyle = isPlasma ? '#9ca3af' : '#64748b';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'square';
+      for (let i = 0; i < spikeCount; i++) {
+        const a = (i / spikeCount) * Math.PI * 2 + elapsed * (isPlasma ? 0.35 : -0.55);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (m.radius * 0.72), Math.sin(a) * (m.radius * 0.72));
+        ctx.lineTo(Math.cos(a) * (m.radius * 1.24), Math.sin(a) * (m.radius * 1.24));
+        ctx.stroke();
+        // Spike tip cap
+        ctx.fillStyle = isPlasma ? '#ef4444' : '#2dd4bf';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (m.radius * 1.24), Math.sin(a) * (m.radius * 1.24), 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Armored spherical shell with metallic shading
+      const bodyGrad = ctx.createRadialGradient(-m.radius * 0.28, -m.radius * 0.28, 2, 0, 0, m.radius * 0.9);
+      bodyGrad.addColorStop(0, '#475569');
+      bodyGrad.addColorStop(0.55, '#1e2530');
+      bodyGrad.addColorStop(1, '#0c0f14');
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = isPlasma ? '#ef4444' : '#2dd4bf';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius * 0.84, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner housing ring
+      ctx.strokeStyle = 'rgba(229, 234, 240, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius * 0.52, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Blinking tactical warning beacon
+      const ledColor = isPlasma
+        ? (blink > 0.55 ? '#fbbf24' : '#ef4444')
+        : (blink > 0.55 ? '#ef4444' : '#2dd4bf');
+      ctx.fillStyle = ledColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawPulseWavesAndArcs() {
+    for (const w of pulseWaves) {
+      const alpha = Math.max(0, w.life / w.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.strokeStyle = w.color;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = w.color + '18';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const arc of magnetArcs) {
+      const alpha = Math.max(0, arc.life / arc.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(arc.x1, arc.y1);
+      const mx = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 18;
+      const my = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 18;
+      ctx.quadraticCurveTo(mx, my, arc.x2, arc.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawTimeWarpVignette() {
+    if (timeWarpTimer <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = `rgba(168, 85, 247, ${0.45 + 0.25 * Math.sin(elapsed * 8)})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.restore();
+  }
+
+  function drawMaterialIcon(x, y, item, scale = 1) {
+    const r = item.radius * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(item.rot || 0);
+
+    if (!item.isJunk) {
+      const pulse = 0.88 + 0.12 * Math.sin(elapsed * 3.0 + (item.pulse || 0));
+      const halo = ctx.createRadialGradient(0, 0, r * 0.18, 0, 0, r * 1.55);
+      halo.addColorStop(0, item.glow + '40');
+      halo.addColorStop(1, item.glow + '00');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.55 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (item.shape === 'rock') {
+      // Matte dark-gray chiseled asteroid rock
+      ctx.fillStyle = '#2d3138';
+      ctx.strokeStyle = '#525a66';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      const pts = [
+        [-0.95, -0.25], [-0.45, -0.95], [0.42, -0.82], [0.98, -0.15],
+        [0.72, 0.72], [-0.15, 0.96], [-0.88, 0.52]
+      ];
+      pts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px * r, py * r);
+        else ctx.lineTo(px * r, py * r);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Matte shadow facet + crack
+      ctx.fillStyle = '#1f2329';
+      ctx.beginPath();
+      ctx.moveTo(-0.15 * r, 0.96 * r);
+      ctx.lineTo(0.18 * r, 0.05 * r);
+      ctx.lineTo(0.98 * r, -0.15 * r);
+      ctx.lineTo(0.72 * r, 0.72 * r);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#14171c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-0.45 * r, -0.2 * r);
+      ctx.lineTo(0.12 * r, 0.15 * r);
+      ctx.lineTo(0.35 * r, -0.35 * r);
+      ctx.stroke();
+    } else if (item.shape === 'junk') {
+      // Angular torn matte steel hull scrap with rivets
+      ctx.fillStyle = '#333b47';
+      ctx.strokeStyle = '#6b7788';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.95, -r * 0.42);
+      ctx.lineTo(r * 0.35, -r * 0.85);
+      ctx.lineTo(r * 0.95, -r * 0.18);
+      ctx.lineTo(r * 0.62, r * 0.68);
+      ctx.lineTo(-r * 0.55, r * 0.75);
+      ctx.lineTo(-r * 0.32, r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Structural seam & rust accent
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, -r * 0.18);
+      ctx.lineTo(r * 0.55, r * 0.12);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1b2028';
+      ctx.beginPath();
+      ctx.arc(-r * 0.52, -r * 0.35, 1.8, 0, Math.PI * 2);
+      ctx.arc(r * 0.32, -r * 0.5, 1.8, 0, Math.PI * 2);
+      ctx.arc(r * 0.35, r * 0.42, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.shape === 'ore') {
+      // Titanyum: Brushed metallic steel-gray polygonal heavy ore ingot with specular top highlight
+      const grad = ctx.createLinearGradient(-r, -r, r, r);
+      grad.addColorStop(0, '#cbd5e1');
+      grad.addColorStop(0.38, '#64748b');
+      grad.addColorStop(1, '#273242');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, -r * 0.88);
+      ctx.lineTo(r * 0.58, -r * 0.82);
+      ctx.lineTo(r * 0.98, -r * 0.08);
+      ctx.lineTo(r * 0.65, r * 0.82);
+      ctx.lineTo(-r * 0.52, r * 0.88);
+      ctx.lineTo(-r * 0.96, r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Brushed metal sheen lines
+      ctx.strokeStyle = 'rgba(241, 245, 249, 0.22)';
+      ctx.lineWidth = 1.1;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.52, i * r * 0.24);
+        ctx.lineTo(r * 0.48, i * r * 0.24 - r * 0.08);
+        ctx.stroke();
+      }
+
+      // Bright top-edge specular highlight bevel
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.56, -r * 0.8);
+      ctx.lineTo(r * 0.52, -r * 0.74);
+      ctx.lineTo(r * 0.34, -r * 0.36);
+      ctx.lineTo(-r * 0.44, -r * 0.38);
+      ctx.closePath();
+      ctx.fill();
+    } else if (item.shape === 'circuit') {
+      // Hurda Devre: Deep petrol-green PCB with fine gold copper traces & micro solder pads
+      ctx.fillStyle = '#0b3b36';
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.86, -r * 0.68);
+      ctx.lineTo(r * 0.68, -r * 0.68);
+      ctx.lineTo(r * 0.92, -r * 0.44);
+      ctx.lineTo(r * 0.92, r * 0.68);
+      ctx.lineTo(-r * 0.68, r * 0.68);
+      ctx.lineTo(-r * 0.92, r * 0.44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold copper trace pathways
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.7, -r * 0.36); ctx.lineTo(-r * 0.25, -r * 0.36); ctx.lineTo(0, -r * 0.14);
+      ctx.moveTo(-r * 0.7, r * 0.28); ctx.lineTo(-r * 0.18, r * 0.28); ctx.lineTo(r * 0.15, r * 0.04);
+      ctx.moveTo(r * 0.22, -r * 0.32); ctx.lineTo(r * 0.72, -r * 0.32);
+      ctx.moveTo(r * 0.24, r * 0.34); ctx.lineTo(r * 0.72, r * 0.34);
+      ctx.stroke();
+
+      // Central black silicon IC
+      ctx.fillStyle = '#11151c';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-r * 0.28, -r * 0.28, r * 0.56, r * 0.56);
+      ctx.strokeRect(-r * 0.28, -r * 0.28, r * 0.56, r * 0.56);
+
+      // Micro solder pads
+      ctx.fillStyle = '#fde68a';
+      for (const [sx, sy] of [[-0.7, -0.36], [-0.7, 0.28], [0.72, -0.32], [0.72, 0.34], [0, -0.48]]) {
+        ctx.beginPath();
+        ctx.arc(sx * r, sy * r, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (item.shape === 'chip') {
+      // Navigasyon Çipi: Precision processor with gold edge pins & gently pulsing turquoise core
+      const corePulse = 0.72 + 0.28 * Math.sin(elapsed * 4.5 + (item.pulse || 0));
+
+      // Gold pins on all 4 sides
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      for (let i = -2; i <= 2; i++) {
+        const off = i * r * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(off, -r * 0.98); ctx.lineTo(off, -r * 0.72);
+        ctx.moveTo(off, r * 0.72); ctx.lineTo(off, r * 0.98);
+        ctx.moveTo(-r * 0.98, off); ctx.lineTo(-r * 0.72, off);
+        ctx.moveTo(r * 0.72, off); ctx.lineTo(r * 0.98, off);
+        ctx.stroke();
+      }
+
+      // Dark ceramic substrate
+      ctx.fillStyle = '#161b26';
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+      ctx.strokeRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+
+      // Pulsing turquoise navigation core
+      ctx.fillStyle = `rgba(45, 212, 191, ${(0.28 * corePulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ccfbf1';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.18 * (0.9 + 0.15 * corePulse), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.shape === 'crystal') {
+      // Aethel Kristali: Sharp polygonal 3-shard amethyst crystal cluster with refraction lines
+      const shards = [
+        { ang: -0.42, len: 0.92, wid: 0.34, fill: '#4c1d95' },
+        { ang: 0.44, len: 0.86, wid: 0.32, fill: '#5b21b6' },
+        { ang: 0.0, len: 1.18, wid: 0.46, fill: '#7c3aed' }
+      ];
+      for (const sh of shards) {
+        ctx.save();
+        ctx.rotate(sh.ang);
+        ctx.fillStyle = sh.fill;
+        ctx.strokeStyle = '#ddd6fe';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * sh.len);
+        ctx.lineTo(r * sh.wid, -r * sh.len * 0.2);
+        ctx.lineTo(r * sh.wid * 0.72, r * 0.76);
+        ctx.lineTo(-r * sh.wid * 0.72, r * 0.76);
+        ctx.lineTo(-r * sh.wid, -r * sh.len * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Internal light refraction lines
+        ctx.strokeStyle = 'rgba(245, 208, 254, 0.72)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * sh.len * 0.9);
+        ctx.lineTo(0, r * 0.55);
+        ctx.moveTo(0, -r * sh.len * 0.35);
+        ctx.lineTo(r * sh.wid * 0.75, -r * sh.len * 0.18);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (item.shape === 'cryo') {
+      // Kriyo-Çekirdek: Cylindrical cryo-capsule with metallic end-caps & glowing ice-blue chamber
+      const w = r * 1.9;
+      const h = r * 1.05;
+
+      // Ice-blue glowing inner glass tube
+      const iceGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+      iceGrad.addColorStop(0, '#bae6fd');
+      iceGrad.addColorStop(0.5, '#0ea5e9');
+      iceGrad.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = iceGrad;
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-w * 0.34, -h * 0.46, w * 0.68, h * 0.92);
+      ctx.strokeRect(-w * 0.34, -h * 0.46, w * 0.68, h * 0.92);
+
+      // Internal frost core filament
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.28, 0);
+      ctx.lineTo(w * 0.28, 0);
+      ctx.stroke();
+
+      // Brushed metal end caps on both ends
+      ctx.fillStyle = '#475569';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-w * 0.52, -h * 0.54, w * 0.22, h * 1.08);
+      ctx.strokeRect(-w * 0.52, -h * 0.54, w * 0.22, h * 1.08);
+      ctx.fillRect(w * 0.30, -h * 0.54, w * 0.22, h * 1.08);
+      ctx.strokeRect(w * 0.30, -h * 0.54, w * 0.22, h * 1.08);
+
+      // Structural clamp bands
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.1, -h * 0.46); ctx.lineTo(-w * 0.1, h * 0.46);
+      ctx.moveTo(w * 0.1, -h * 0.46); ctx.lineTo(w * 0.1, h * 0.46);
+      ctx.stroke();
+    } else if (item.shape === 'magma') {
+      // Magma Alaşımı: Dark volcanic basalt rock with glowing orange/crimson lava cracks
+      const lavaPulse = 0.78 + 0.22 * Math.sin(elapsed * 4.2 + (item.pulse || 0));
+      ctx.fillStyle = '#1f1615';
+      ctx.strokeStyle = '#57362b';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rad = r * (i % 2 === 0 ? 1.04 : 0.8);
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crimson outer magma veins
+      ctx.strokeStyle = `rgba(239, 68, 68, ${(0.85 * lavaPulse).toFixed(2)})`;
+      ctx.lineWidth = 3.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.58, -r * 0.28);
+      ctx.lineTo(-r * 0.04, r * 0.08);
+      ctx.lineTo(r * 0.55, -r * 0.36);
+      ctx.moveTo(-r * 0.04, r * 0.08);
+      ctx.lineTo(r * 0.16, r * 0.62);
+      ctx.moveTo(-r * 0.04, r * 0.08);
+      ctx.lineTo(-r * 0.45, r * 0.42);
+      ctx.stroke();
+
+      // White-hot amber core crack
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else if (item.shape === 'neutron') {
+      // Nötron Alaşımı: Dark heavy metallic octagonal housing with intense gold/amber energy ring
+      ctx.fillStyle = '#181c24';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * r * 0.98;
+        const py = Math.sin(a) * r * 0.98;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // High-density golden energy containment ring
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dark ultra-dense center
+      ctx.fillStyle = '#0a0c10';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.shape === 'quantum') {
+      // Kuantum Çekirdeği: Radiant central singularity + two slowly rotating thin gyroscopic rings
+      ctx.save();
+      ctx.rotate(-(item.rot || 0)); // gyro rings rotate smoothly at own angular speeds
+
+      ctx.fillStyle = 'rgba(13, 42, 46, 0.72)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gyroscopic ring 1
+      ctx.save();
+      ctx.rotate(elapsed * 1.25 + (item.pulse || 0));
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.06, r * 0.36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Gyroscopic ring 2
+      ctx.save();
+      ctx.rotate(-elapsed * 1.65 - (item.pulse || 0));
+      ctx.strokeStyle = '#99f6e4';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.02, r * 0.34, Math.PI / 2.6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Bright central energy point
+      const coreGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.44);
+      coreGlow.addColorStop(0, '#ffffff');
+      coreGlow.addColorStop(0.5, '#2dd4bf');
+      coreGlow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (item.shape === 'drone') {
+      // Orbit Rare Event: Tactical Fast Cargo Drone
+      const dir = item.vx < 0 ? -1 : 1;
+      ctx.scale(dir, 1);
+
+      ctx.fillStyle = '#2dd4bf';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.9, -r * 0.26);
+      ctx.lineTo(-r * (1.55 + Math.sin(elapsed * 28) * 0.2), 0);
+      ctx.lineTo(-r * 0.9, r * 0.26);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#171d27';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.15, 0);
+      ctx.lineTo(r * 0.25, -r * 0.62);
+      ctx.lineTo(-r * 0.95, -r * 0.48);
+      ctx.lineTo(-r * 0.95, r * 0.48);
+      ctx.lineTo(r * 0.25, r * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(-r * 0.48, -r * 0.24, r * 0.8, r * 0.48);
+
+      ctx.fillStyle = Math.sin(elapsed * 14) > 0 ? '#fef08a' : '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(r * 0.68, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawFieldItems() {
+    for (const it of items) {
+      if (it.shiningTimer > 0) {
+        const pulse = 0.85 + 0.2 * Math.sin(elapsed * 10);
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        const aura = ctx.createRadialGradient(0, 0, it.radius * 0.3, 0, 0, it.radius * 2.5 * pulse);
+        aura.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
+        aura.addColorStop(0.5, 'rgba(250, 204, 21, 0.35)');
+        aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, it.radius * 2.5 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, it.radius * 1.48 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      drawMaterialIcon(it.x, it.y, it, 1);
+
+      if (it.shiningTimer > 0) {
+        ctx.save();
+        ctx.font = '800 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(it.x - 28, it.y - it.radius - 22, 56, 16, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`2x ${it.shiningTimer.toFixed(1)}s`, it.x, it.y - it.radius - 10);
+        ctx.restore();
+      }
+    }
+
+    if (cargoDrone) {
+      ctx.save();
+      const pulse = 0.9 + 0.15 * Math.sin(elapsed * 12);
+      const aura = ctx.createRadialGradient(cargoDrone.x, cargoDrone.y, 4, cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse);
+      aura.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+      aura.addColorStop(0.6, 'rgba(56, 189, 248, 0.25)');
+      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      drawMaterialIcon(cargoDrone.x, cargoDrone.y, cargoDrone, 1);
+
+      ctx.save();
+      ctx.font = '800 10.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(cargoDrone.x - 46, cargoDrone.y - cargoDrone.radius - 22, 92, 16, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('KARGO DRONU', cargoDrone.x, cargoDrone.y - cargoDrone.radius - 10);
+      ctx.restore();
+    }
+  }
+
+  function drawHookAndRig() {
+    const tip = getHookTip();
+    const state = getState();
+    const capacity = state.upgrades.multiGrab || 1;
+
+    const recoilX = -Math.cos(rigRecoilAngle) * rigRecoil * 6.5;
+    const recoilY = -Math.sin(rigRecoilAngle) * rigRecoil * 6.5;
+
+    if (hook.state === 'swinging') {
+      ctx.save();
+      ctx.strokeStyle = (phase === 'core' && timeWarpTimer > 0)
+        ? 'rgba(192, 132, 252, 0.55)'
+        : (overchargedShots > 0 ? 'rgba(250, 204, 21, 0.38)' : 'rgba(148, 163, 184, 0.24)');
+      ctx.lineWidth = (phase === 'core' && timeWarpTimer > 0) ? 2.0 : 1.4;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(hook.originX, hook.originY);
+      ctx.lineTo(
+        hook.originX + Math.cos(hook.angle) * 280,
+        hook.originY + Math.sin(hook.angle) * 280
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (hook.state !== 'broken' && hook.state !== 'repairing') {
+      // Fast launch fading motion trail
+      if (hookTrail.length > 1) {
+        ctx.save();
+        for (let i = 1; i < hookTrail.length; i++) {
+          const p0 = hookTrail[i - 1];
+          const p1 = hookTrail[i];
+          const a = Math.max(0, p1.life) * 0.42;
+          ctx.strokeStyle = p1.overcharged
+            ? `rgba(245, 158, 11, ${a.toFixed(2)})`
+            : `rgba(45, 212, 191, ${a.toFixed(2)})`;
+          ctx.lineWidth = Math.max(1, (i / hookTrail.length) * 6.5);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Tensioned braided / segmented steel cable
+      ctx.save();
+      let cableAccent = hook.isOverchargedShot ? '#f59e0b' : '#cbd5e1';
+      if (hook.hazardSlowed) {
+        cableAccent = phase === 'orbit' ? '#67e8f9' : '#f97316';
+      } else if (hook.inHazardZone && hook.hazardLevel > 15) {
+        cableAccent = phase === 'orbit' ? '#2dd4bf' : '#ef4444';
+      }
+      const startX = hook.originX + recoilX * 0.5;
+      const startY = hook.originY + recoilY * 0.5;
+
+      // Dark outer steel sleeve
+      ctx.strokeStyle = '#18202c';
+      ctx.lineWidth = hook.caughtItems.length > 0 ? 5.2 : 4.2;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.stroke();
+
+      // Core tensioned steel wire
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = hook.caughtItems.length > 0 ? 2.8 : 2.1;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.stroke();
+
+      // Fine segmented braided steel sheen
+      ctx.strokeStyle = cableAccent;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      if (hook.caughtItems.length > 0) {
+        const count = hook.caughtItems.length;
+        hook.caughtItems.forEach((it, idx) => {
+          let ox = 0;
+          let oy = 0;
+          if (count === 2) {
+            const perp = hook.angle + Math.PI / 2;
+            const side = idx === 0 ? -15 : 15;
+            ox = Math.cos(perp) * side + Math.cos(hook.angle) * 14;
+            oy = Math.sin(perp) * side + Math.sin(hook.angle) * 14;
+          } else if (count >= 3) {
+            const perp = hook.angle + Math.PI / 2;
+            const offsets = [
+              { s: -18, f: 11 },
+              { s: 18, f: 11 },
+              { s: 0, f: 27 }
+            ];
+            const o = offsets[idx] || { s: 0, f: 14 };
+            ox = Math.cos(perp) * o.s + Math.cos(hook.angle) * o.f;
+            oy = Math.sin(perp) * o.s + Math.sin(hook.angle) * o.f;
+          } else {
+            ox = Math.cos(hook.angle) * 15;
+            oy = Math.sin(hook.angle) * 15;
+          }
+          drawMaterialIcon(tip.x + ox, tip.y + oy, it, 0.85);
+        });
+      }
+
+      // Articulated 2-joint industrial mechanical claw
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(hook.angle);
+
+      // Blast Shield Lv 3 subtle teal energy ring
+      if (blastShieldArmor > 0) {
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(7, 0, 23, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (hook.hazardSlowed) {
+        ctx.fillStyle = phase === 'orbit' ? 'rgba(45, 212, 191, 0.25)' : 'rgba(239, 68, 68, 0.28)';
+        ctx.beginPath();
+        ctx.arc(7, 0, 25, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (hook.isOverchargedShot) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+        ctx.beginPath();
+        ctx.arc(7, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2-Joint Articulated Pincers (Upper arm -> Riveted Elbow -> Lower serrated jaw)
+      const openAmt = hook.clawOpen;
+      const shoulderX = 4;
+      const elbowX = 14 + openAmt * 2;
+      const elbowY = 9 + openAmt * 11;
+      const jawTipX = 26 - openAmt * 3;
+      const jawTipY = 4 + openAmt * 7;
+
+      const jawMetal = hook.hazardSlowed
+        ? (phase === 'orbit' ? '#bae6fd' : '#fdba74')
+        : '#cbd5e1';
+
+      for (const side of [-1, 1]) {
+        // Upper mechanical strut
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(shoulderX, side * 5);
+        ctx.lineTo(elbowX, side * elbowY);
+        ctx.stroke();
+
+        // Lower articulated claw jaw
+        ctx.strokeStyle = jawMetal;
+        ctx.lineWidth = 3.1;
+        ctx.beginPath();
+        ctx.moveTo(elbowX, side * elbowY);
+        ctx.lineTo(jawTipX, side * jawTipY);
+        ctx.lineTo(jawTipX - 3, side * (jawTipY - 3.5));
+        ctx.stroke();
+
+        // Elbow hydraulic rivet joint
+        ctx.fillStyle = capacity >= 3 ? '#f59e0b' : (capacity === 2 ? '#2dd4bf' : '#94a3b8');
+        ctx.strokeStyle = '#0a0c10';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(elbowX, side * elbowY, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Central Multi-Grab Lv.3 tungsten prong
+      if (capacity >= 3) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(22, 0);
+        ctx.stroke();
+      }
+
+      // Armored winch collar housing
+      ctx.fillStyle = '#1e2530';
+      ctx.strokeStyle = capacity >= 3 ? '#f59e0b' : (capacity === 2 ? '#2dd4bf' : '#94a3b8');
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-10, -8, 16, 16);
+      ctx.strokeRect(-10, -8, 16, 16);
+
+      // Shoulder bolts
+      ctx.fillStyle = '#e5eaf0';
+      ctx.fillRect(-4, -5, 4, 2.5);
+      ctx.fillRect(-4, 2.5, 4, 2.5);
+
+      ctx.restore();
+
+      if (capacity > 1 && (hook.state === 'extending' || hook.state === 'retracting')) {
+        ctx.save();
+        const py = tip.y - 26;
+        for (let i = 0; i < capacity; i++) {
+          const px = tip.x - ((capacity - 1) * 9) / 2 + i * 9;
+          ctx.fillStyle = i < hook.caughtItems.length ? '#2dd4bf' : 'rgba(10,12,16,0.85)';
+          ctx.strokeStyle = i < hook.caughtItems.length ? '#99f6e4' : '#64748b';
+          ctx.lineWidth = 1.3;
+          ctx.fillRect(px - 3, py - 3, 6, 6);
+          ctx.strokeRect(px - 3, py - 3, 6, 6);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Industrial Salvage Turret Base
+    ctx.save();
+    ctx.translate(hook.originX + recoilX, hook.originY + recoilY);
+    const flip = phase === 'orbit' ? 1 : -1;
+
+    ctx.fillStyle = '#161b24';
+    ctx.strokeStyle = '#3a475c';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-48, flip * 20);
+    ctx.lineTo(-34, -flip * 14);
+    ctx.lineTo(34, -flip * 14);
+    ctx.lineTo(48, flip * 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Amber hazard trim stripes on turret flanks
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(-36, flip * 4, 10, 3);
+    ctx.fillRect(26, flip * 4, 10, 3);
+
+    ctx.fillStyle = '#0c0f15';
+    ctx.strokeStyle = planet.mines ? '#f59e0b' : (planet.hazard ? '#ef4444' : '#2dd4bf');
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = hook.state === 'broken'
+      ? '#ef4444'
+      : (hook.state === 'repairing'
+        ? (hook.repairSuccess ? '#2dd4bf' : '#f59e0b')
+        : (hook.hazardSlowed ? '#f59e0b' : (overchargedShots > 0 ? '#fbbf24' : '#2dd4bf')));
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (hook.state === 'repairing') {
+      const barW = 148;
+      const barH = 12;
+      const bx = hook.originX - barW / 2;
+      const by = Math.min(H - 22, hook.originY + 34);
+      const progress = Math.min(1, Math.max(0, 1 - hook.repairRemaining / Math.max(0.01, hook.repairDuration)));
+      const fillColor = hook.repairSuccess ? '#4ade80' : '#f97316';
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 12, 26, 0.92)';
+      ctx.strokeStyle = fillColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx - 8, by - 19, barW + 16, barH + 26, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 10.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Tamir Ediliyor... ${Math.max(0, hook.repairRemaining).toFixed(1)}s`, hook.originX, by - 6);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW, barH, 6);
+      ctx.fill();
+
+      ctx.fillStyle = fillColor;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, Math.max(4, barW * progress), barH, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawParticlesAndTexts() {
+    for (const p of fxParticles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const sp of sparkStreaks) {
+      const a = Math.max(0, sp.life / sp.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = sp.color;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x - sp.vx * 0.035, sp.y - sp.vy * 0.035);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const ft of floatingTexts) {
+      const a = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.6)));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = `800 ${ft.size}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  function drawCanvasBanner() {
+    if (statusBanner.timer <= 0 || !statusBanner.text) return;
+    const alpha = Math.min(1, statusBanner.timer * 1.4);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const y = phase === 'core' ? 28 : H - 28;
+    const tr = getTrackerSafeRect();
+
+    const overlapsTrackerY = (y >= tr.y - 18 && y <= tr.y + tr.h + 18);
+    const maxSafeRight = overlapsTrackerY ? Math.max(260, tr.x - 10) : (W - 16);
+    const availW = Math.max(220, maxSafeRight - 16);
+    const centerX = overlapsTrackerY ? (16 + availW / 2) : (W / 2);
+
+    ctx.font = '700 12.5px "Segoe UI", system-ui, sans-serif';
+    const textW = ctx.measureText(statusBanner.text).width;
+    const boxW = Math.min(availW, textW + 32);
+    const boxX = Math.max(12, Math.min(maxSafeRight - boxW, centerX - boxW / 2));
+
+    ctx.fillStyle = 'rgba(9, 13, 28, 0.90)';
+    ctx.strokeStyle = statusBanner.color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(boxX, y - 15, boxW, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = statusBanner.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(statusBanner.text, boxX + boxW / 2, y - 1, boxW - 18);
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min(0.05, (ts - lastTimestamp) / 1000);
+    lastTimestamp = ts;
+
+    update(dt);
+    if (running) {
+      draw();
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  return {
+    init,
+    startMission,
+    stopMission,
+    abortMission,
+    setPaused,
+    togglePause,
+    isPaused: () => paused,
+    getEffectiveInventory,
+    fireHook,
+    resolveQTE,
+    triggerTimeWarp,
+    triggerMagneticPulse,
+    isRunning: () => running,
+    getSnapshot: getMissionSnapshot
+  };
+})();

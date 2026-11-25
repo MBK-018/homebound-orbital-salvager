@@ -1,0 +1,9 @@
+{
+  "name": "homebound-orbital-salvager",
+  "version": "1.0.0",
+  "description": "Homebound: Orbital Salvager — Dark Sci-Fi 2D HTML5 Canvas & Web Audio API Salvage Game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
