@@ -4,10 +4,74 @@ window.SalvageGame = (() => {
   let W = 1280;
   let H = 720;
   let entityScale = 1.0;
+  let activeDpr = 1;
+
+  // Offscreen static background cache (active on ALL devices — zero visual loss!)
+  let bgCacheCanvas = null;
+  let bgCacheCtx = null;
+  let bgCacheValid = false;
+
+  // Smart device-aware adaptive performance system
+  const isLowEndHardware = (typeof navigator !== 'undefined') && (
+    (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) ||
+    (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 3)
+  );
+  let autoDowngraded = false;
+  let lowFpsTimer = 0;
+  let effectivePerfMode = false;
+
+  function T(key, vars) {
+    return window.I18n ? window.I18n.t(key, vars) : key;
+  }
+
+  function itemLabel(it) {
+    if (!window.I18n) return it.name;
+    return it.isJunk ? window.I18n.junkName(it.matId) : window.I18n.matName(it.matId);
+  }
 
   function computeEntityScale(w, h) {
     // Keeps desktop 1280x800 at 1.0 while proportionally scaling mobile 390x844 (~0.60) & 844x390 (~0.56)
     return Math.max(0.54, Math.min(1.0, Math.min(w / 650, h / 540)));
+  }
+
+  function getSettingsSafe() {
+    if (callbacks && typeof callbacks.getSettings === 'function') {
+      return callbacks.getSettings() || {};
+    }
+    return { graphics: 'auto', screenShake: true, haptics: true };
+  }
+
+  function computeEffectivePerfMode() {
+    const mode = getSettingsSafe().graphics || 'auto';
+    if (mode === 'performance') return true;
+    if (mode === 'high') return false;
+    return isLowEndHardware || autoDowngraded;
+  }
+
+  function applyGraphicsSettings() {
+    const nextPerf = computeEffectivePerfMode();
+    const changed = nextPerf !== effectivePerfMode;
+    effectivePerfMode = nextPerf;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('perf-mode', effectivePerfMode);
+    }
+    if (changed && canvas) {
+      if (running) {
+        resizeCanvas(true);
+      } else {
+        bgCacheValid = false;
+      }
+    }
+    if (callbacks && typeof callbacks.onGraphicsChanged === 'function') {
+      callbacks.onGraphicsChanged(effectivePerfMode);
+    }
+  }
+
+  function triggerHaptic(pattern) {
+    if (!getSettingsSafe().haptics) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(pattern); } catch (e) { /* ignore */ }
+    }
   }
 
   let canvas = null;
@@ -120,7 +184,7 @@ window.SalvageGame = (() => {
   };
 
   function trUpper(str) {
-    return String(str || '').toLocaleUpperCase('tr-TR');
+    return window.I18n ? window.I18n.upper(str) : String(str || '').toLocaleUpperCase('tr-TR');
   }
 
   function getEffectiveInventory() {
@@ -157,8 +221,11 @@ window.SalvageGame = (() => {
     getState = stateGetter;
     callbacks = cbs || {};
 
+    applyGraphicsSettings();
     resizeCanvas(false);
     generateStars();
+    bgCacheValid = false;
+    lowFpsTimer = 0;
     bindInput();
 
     window.addEventListener('resize', () => {
@@ -257,8 +324,10 @@ window.SalvageGame = (() => {
     W = newW;
     H = newH;
     entityScale = computeEntityScale(W, H);
-    canvas.width = W;
-    canvas.height = H;
+    activeDpr = effectivePerfMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * activeDpr);
+    canvas.height = Math.round(H * activeDpr);
+    bgCacheValid = false;
     hook.baseLength = Math.max(18, Math.round(30 * entityScale));
     if (hook.state === 'swinging') hook.length = hook.baseLength;
 
@@ -324,6 +393,8 @@ window.SalvageGame = (() => {
 
     window.addEventListener('keydown', (e) => {
       if (!running) return;
+      const settingsEl = document.getElementById('settingsModal');
+      if (settingsEl && !settingsEl.classList.contains('hidden')) return;
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (e.repeat) return;
@@ -387,6 +458,8 @@ window.SalvageGame = (() => {
 
     resizeCanvas(false);
     generateStars();
+    bgCacheValid = false;
+    lowFpsTimer = 0;
 
     timeRemaining = planet.roundDuration;
     missionElapsed = 0;
@@ -439,14 +512,12 @@ window.SalvageGame = (() => {
     }
 
     const bannerText = thermalMemoryTimer > 0
-      ? 'TERMAL HAFIZA AKTİF // İlk 10 sn tehlike %50 daha yavaş'
+      ? T('cv_thermal_active')
       : planet.mines
-        ? (phase === 'core'
-          ? 'AEGİS-7 ÇEKİRDEK // [UYARI] PLAZMA MAYINLARINA DİKKAT'
-          : 'AEGİS-7 YÖRÜNGE // [UYARI] EMP MAYINLARINA DİKKAT')
+        ? (phase === 'core' ? T('cv_aegis_core_warn') : T('cv_aegis_orbit_warn'))
         : (phase === 'core'
-          ? `${trUpper(planet.name)} — ÇEKİRDEK KAZISI (45 sn // Yenilenme Yok)`
-          : `${trUpper(planet.name)} — YÖRÜNGE TOPLAMA (45 sn // Yenilenme Yok)`);
+          ? T('cv_core_start', { planet: trUpper(planet.name) })
+          : T('cv_orbit_start', { planet: trUpper(planet.name) }));
 
     statusBanner = {
       text: bannerText,
@@ -597,7 +668,7 @@ window.SalvageGame = (() => {
         rot: 0
       };
       window.SoundFX.rareEventPing();
-      setBanner(`[NADİR OLAY] HIZLI KARGO DRONU // +1 ${rareDef.name} & Tam Enerji`, '#f59e0b', 3.4);
+      setBanner(T('cv_drone_banner', { mat: window.I18n ? window.I18n.matName(rareMatId) : rareDef.name }), '#f59e0b', 3.4);
     } else {
       const candidates = items.filter(it => !it.isJunk);
       if (candidates.length === 0) return;
@@ -605,8 +676,8 @@ window.SalvageGame = (() => {
       chosen.shiningTimer = 6.0;
       window.SoundFX.rareEventPing();
       spawnParticles(chosen.x, chosen.y, '#fbbf24', 18, 130);
-      addFloatingText(chosen.x, chosen.y - 24, 'PARLAYAN DAMAR (2x // 6 sn)', '#fbbf24', 15);
-      setBanner('[NADİR OLAY] PARLAYAN KRİSTAL DAMARI // 6 sn içinde yakala: 2x Malzeme', '#fbbf24', 3.4);
+      addFloatingText(chosen.x, chosen.y - 24, T('cv_shining_float'), '#fbbf24', 15);
+      setBanner(T('cv_shining_banner'), '#fbbf24', 3.4);
     }
   }
 
@@ -879,7 +950,8 @@ window.SalvageGame = (() => {
   function spawnAmbientParticles() {
     ambientParticles = [];
     if (!planet.hazard) return;
-    for (let i = 0; i < 42; i++) {
+    const count = effectivePerfMode ? 18 : 42;
+    for (let i = 0; i < count; i++) {
       if (phase === 'orbit') {
         ambientParticles.push({
           x: Math.random() * W,
@@ -917,7 +989,7 @@ window.SalvageGame = (() => {
       overchargedShots -= 1;
       hook.isOverchargedShot = true;
       window.SoundFX.launchHook(true);
-      addFloatingText(hook.originX, phase === 'core' ? hook.originY + 26 : hook.originY - 26, 'AŞIRI ŞARJ (+%40 HIZ)', '#f59e0b', 14);
+      addFloatingText(hook.originX, phase === 'core' ? hook.originY + 26 : hook.originY - 26, T('cv_overcharge_float'), '#f59e0b', 14);
     } else {
       hook.isOverchargedShot = false;
       window.SoundFX.launchHook(false);
@@ -930,17 +1002,18 @@ window.SalvageGame = (() => {
     const state = getState();
     const cfg = getTimeWarpCfg(state);
     if (!cfg) {
-      setBanner('Zaman Bükücü henüz Hangar\'dan açılmadı!', '#94a3b8', 1.8);
+      setBanner(T('cv_tw_locked'), '#94a3b8', 1.8);
       return false;
     }
     if (energy < cfg.energyCost) {
-      setBanner(`Yetersiz Enerji! Zaman Bükücü Sv.${cfg.level} için ${cfg.energyCost} Enerji gerekli.`, '#f43f5e', 1.8);
+      setBanner(T('cv_tw_low', { lvl: cfg.level, cost: cfg.energyCost }), '#f43f5e', 1.8);
       return false;
     }
 
     energy = Math.max(0, energy - cfg.energyCost);
     timeWarpTimer = cfg.duration;
     window.SoundFX.timeWarp();
+    triggerHaptic(18);
     pulseWaves.push({
       x: W / 2,
       y: H / 2,
@@ -955,8 +1028,8 @@ window.SalvageGame = (() => {
       : Math.round((1 - cfg.coreSwingMult) * 100);
     setBanner(
       phase === 'orbit'
-        ? `[ZAMAN BÜKÜCÜ Sv.${cfg.level}] Enkazlar ${cfg.duration.toFixed(1)} sn %${slowPct} yavaşladı`
-        : `[ZAMAN BÜKÜCÜ Sv.${cfg.level}] Salınım ${cfg.duration.toFixed(1)} sn %${slowPct} yavaşladı`,
+        ? T('cv_tw_orbit', { lvl: cfg.level, sec: cfg.duration.toFixed(1), pct: slowPct })
+        : T('cv_tw_core', { lvl: cfg.level, sec: cfg.duration.toFixed(1), pct: slowPct }),
       '#2dd4bf',
       2.6
     );
@@ -970,21 +1043,22 @@ window.SalvageGame = (() => {
     const state = getState();
     const cfg = getMagneticPulseCfg(state);
     if (!cfg) {
-      setBanner('Manyetik Darbe henüz Hangar\'dan açılmadı!', '#94a3b8', 1.8);
+      setBanner(T('cv_mp_locked'), '#94a3b8', 1.8);
       return false;
     }
     if (hook.state !== 'extending' && hook.state !== 'retracting') {
-      setBanner('Manyetik Darbe için kanca havada olmalı!', '#38bdf8', 1.8);
+      setBanner(T('cv_mp_air'), '#38bdf8', 1.8);
       return false;
     }
     if (energy < cfg.energyCost) {
-      setBanner(`Yetersiz Enerji! Manyetik Darbe Sv.${cfg.level} için ${cfg.energyCost} Enerji gerekli.`, '#f43f5e', 1.8);
+      setBanner(T('cv_mp_low', { lvl: cfg.level, cost: cfg.energyCost }), '#f43f5e', 1.8);
       return false;
     }
 
     energy = Math.max(0, energy - cfg.energyCost);
     const tip = getHookTip();
     window.SoundFX.magneticPulse();
+    triggerHaptic(18);
 
     pulseWaves.push({
       x: tip.x,
@@ -1021,8 +1095,8 @@ window.SalvageGame = (() => {
 
     setBanner(
       pulledCount > 0
-        ? `[MANYETİK DARBE Sv.${cfg.level}] ${pulledCount} metalik parça kancaya çekildi`
-        : `[MANYETİK DARBE Sv.${cfg.level}] Menzilde metalik parça yok`,
+        ? T('cv_mp_hit', { lvl: cfg.level, count: pulledCount })
+        : T('cv_mp_miss', { lvl: cfg.level }),
       '#2dd4bf',
       2.0
     );
@@ -1038,7 +1112,10 @@ window.SalvageGame = (() => {
   }
 
   function spawnParticles(x, y, color, count = 14, speed = 150) {
-    for (let i = 0; i < count; i++) {
+    const actualCount = effectivePerfMode ? Math.max(2, Math.round(count * 0.42)) : count;
+    const maxTotal = effectivePerfMode ? 48 : 160;
+    for (let i = 0; i < actualCount; i++) {
+      if (fxParticles.length >= maxTotal) break;
       const a = Math.random() * Math.PI * 2;
       const sp = (0.3 + Math.random() * 0.85) * speed;
       fxParticles.push({
@@ -1057,7 +1134,8 @@ window.SalvageGame = (() => {
   function spawnImpactSparks(x, y, accentColor) {
     spawnParticles(x, y, accentColor, 14, 175);
     spawnParticles(x, y, '#ffffff', 6, 140);
-    for (let i = 0; i < 10; i++) {
+    const streakCount = effectivePerfMode ? 4 : 10;
+    for (let i = 0; i < streakCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 180 + Math.random() * 210;
       sparkStreaks.push({
@@ -1098,6 +1176,7 @@ window.SalvageGame = (() => {
     if (blastShieldArmor > 0) {
       blastShieldArmor -= 1;
       window.SoundFX.shieldAbsorb();
+      triggerHaptic(22);
       pulseWaves.push({
         x: mine.x,
         y: mine.y,
@@ -1108,14 +1187,15 @@ window.SalvageGame = (() => {
         maxLife: 0.45
       });
       spawnParticles(mine.x, mine.y, '#2dd4bf', 20, 180);
-      addFloatingText(mine.x, mine.y - 16, '[ZIRH] ENERJİ ZIRHI EMİLDİ', '#2dd4bf', 15);
-      setBanner('[PATLAMA KALKANI Sv.3] Mayın darbesi hasarsız absorbe edildi', '#2dd4bf', 2.8);
+      addFloatingText(mine.x, mine.y - 16, T('cv_armor_float'), '#2dd4bf', 15);
+      setBanner(T('cv_armor_banner'), '#2dd4bf', 2.8);
       return;
     }
 
     if (mine.type === 'plasma') {
       // Plasma Mine detonation in Aegis-7 Core
       window.SoundFX.mineExplosion('plasma');
+      triggerHaptic([35, 25, 50]);
       screenShake = 14;
       pulseWaves.push({
         x: mine.x,
@@ -1140,7 +1220,7 @@ window.SalvageGame = (() => {
         }
       }
       if (rocksDestroyed > 0) {
-        addFloatingText(mine.x, mine.y + 22, `${rocksDestroyed} Atık Kaya Yok Oldu`, '#fdba74', 13);
+        addFloatingText(mine.x, mine.y + 22, T('cv_rocks_destroyed', { count: rocksDestroyed }), '#fdba74', 13);
       }
 
       // Drop any currently held cargo
@@ -1155,8 +1235,8 @@ window.SalvageGame = (() => {
         // Blast Shield Sv.2 (Darbe Sönümleyici): Hook does NOT break (no QTE) — only drops cargo & short knockback retract!
         hook.state = 'retracting';
         hook.length = Math.max(hook.baseLength, hook.length - 32);
-        addFloatingText(mine.x, mine.y - 18, '[KALKAN] KANCA KORUNDU (Yük Düştü)', '#f59e0b', 15);
-        setBanner(`[DARBE SÖNÜMLEYİCİ Sv.${shieldLvl}] Plazma mayını kancayı kıramadı, yük düştü`, '#f59e0b', 2.8);
+        addFloatingText(mine.x, mine.y - 18, T('cv_shield2_float'), '#f59e0b', 15);
+        setBanner(T('cv_shield2_banner', { lvl: shieldLvl }), '#f59e0b', 2.8);
       } else {
         // Sv.0–1: Hook breaks -> QTE Repair!
         triggerHookBreak(mine.x, mine.y, 'plasma');
@@ -1164,6 +1244,7 @@ window.SalvageGame = (() => {
     } else {
       // Drifting EMP Mine in Aegis-7 Orbit
       window.SoundFX.mineExplosion('emp');
+      triggerHaptic([30, 25, 40]);
       screenShake = 11;
       pulseWaves.push({
         x: mine.x,
@@ -1189,13 +1270,13 @@ window.SalvageGame = (() => {
       if (shieldLvl >= 1) {
         // Blast Shield Sv.1+ (EMP Bastırıcı): Reduces EMP energy loss by 50%!
         energy = Math.max(0, energy * 0.5);
-        addFloatingText(mine.x, mine.y - 18, '[EMP] -%50 ENERJİ // Yük Düştü', '#2dd4bf', 15);
-        setBanner(`[EMP BASTIRICI Sv.${shieldLvl}] EMP enerji kaybı %50 azaltıldı, yük düştü`, '#2dd4bf', 2.8);
+        addFloatingText(mine.x, mine.y - 18, T('cv_emp_half_float'), '#2dd4bf', 15);
+        setBanner(T('cv_emp_half_banner', { lvl: shieldLvl }), '#2dd4bf', 2.8);
       } else {
         // Sv.0: Drains Energy Bar to 0!
         energy = 0;
-        addFloatingText(mine.x, mine.y - 18, '[EMP DARBESİ] ENERJİ SIFIRLANDI', '#ef4444', 15);
-        setBanner('[EMP MAYINI] Kanca yükünü düşürdü ve Enerji Barı sıfırlandı', '#ef4444', 3.0);
+        addFloatingText(mine.x, mine.y - 18, T('cv_emp_zero_float'), '#ef4444', 15);
+        setBanner(T('cv_emp_zero_banner'), '#ef4444', 3.0);
       }
     }
   }
@@ -1206,10 +1287,11 @@ window.SalvageGame = (() => {
       if (callbacks.onInventoryChanged) callbacks.onInventoryChanged();
 
       window.SoundFX.emergencyKitSave();
+      triggerHaptic(24);
       spawnParticles(hx, hy, '#4ade80', 26, 200);
       spawnParticles(hx, hy, '#ffffff', 10, 140);
-      addFloatingText(hx, hy, '[KİT] ACİL TAMİR KİTİ', '#2dd4bf', 16);
-      setBanner('[ACİL TAMİR KİTİ] Kırılma otomatik olarak onarıldı', '#2dd4bf', 3.2);
+      addFloatingText(hx, hy, T('cv_kit_float'), '#2dd4bf', 16);
+      setBanner(T('cv_kit_banner'), '#2dd4bf', 3.2);
 
       hook.state = 'swinging';
       hook.length = hook.baseLength;
@@ -1225,6 +1307,7 @@ window.SalvageGame = (() => {
     if (hazardType !== 'plasma') hook.hazardLevel = 100;
     timerPaused = true;
     screenShake = 13;
+    triggerHaptic([55, 30, 70]);
 
     const burstColor = hazardType === 'freeze' ? '#7dd3fc' : (hazardType === 'plasma' ? '#f43f5e' : '#fb923c');
     spawnImpactSparks(hx, hy, burstColor);
@@ -1251,10 +1334,8 @@ window.SalvageGame = (() => {
 
     setBanner(
       hazardType === 'plasma'
-        ? '[PLAZMA MAYINI] PATLAMA: KANCA KIRILDI'
-        : (hazardType === 'freeze'
-          ? '[2. AŞAMA TEHLİKE] BOŞ KANCA DONARAK KIRILDI'
-          : '[2. AŞAMA TEHLİKE] BOŞ KANCA ERİYEREK KIRILDI'),
+        ? T('cv_break_plasma')
+        : (hazardType === 'freeze' ? T('cv_break_freeze') : T('cv_break_melt')),
       '#ef4444',
       3.5
     );
@@ -1292,23 +1373,25 @@ window.SalvageGame = (() => {
 
     if (success) {
       pendingQteSuccesses += 1;
+      triggerHaptic(20);
       if (paidInFull && state.abilities && state.abilities.overchargedQte) {
         overchargedShots = window.GameData.ABILITIES.overchargedQte.charges;
         qte.grantedOvercharge = true;
-        setBanner('[QTE BAŞARILI] 1 sn Tamir + 2 Aşırı Şarjlı Atış', '#f59e0b', 2.8);
+        setBanner(T('cv_qte_overcharge'), '#f59e0b', 2.8);
       } else if (!paidInFull) {
-        setBanner(`[UYARI] Malzeme Yetersiz // Ek +1.5 sn Acil Onarım (${repairDur.toFixed(1)} sn)`, '#f59e0b', 3.0);
+        setBanner(T('cv_qte_insuff', { sec: repairDur.toFixed(1) }), '#f59e0b', 3.0);
       } else {
-        setBanner('[QTE BAŞARILI] Makine tamir ediliyor (1 sn // %50 Tasarruf)', '#2dd4bf', 2.2);
+        setBanner(T('cv_qte_ok'), '#2dd4bf', 2.2);
       }
       window.SoundFX.qteSuccess();
     } else {
       pendingQteFails += 1;
+      triggerHaptic([40, 25, 40]);
       window.SoundFX.qteFail();
       setBanner(
         !paidInFull
-          ? `[QTE HATA] Malzeme Yetersiz // Acil Onarım (${repairDur.toFixed(1)} sn)`
-          : '[QTE HATA] 3 sn Tamir Cezası (Süre akıyor)',
+          ? T('cv_qte_fail_insuff', { sec: repairDur.toFixed(1) })
+          : T('cv_qte_fail'),
         '#ef4444',
         3.0
       );
@@ -1345,7 +1428,7 @@ window.SalvageGame = (() => {
     addFloatingText(
       hook.originX,
       phase === 'core' ? hook.originY + 54 : hook.originY - 36,
-      'KANCA HAZIR!',
+      T('cv_hook_ready'),
       '#4ade80',
       14
     );
@@ -1582,9 +1665,10 @@ window.SalvageGame = (() => {
 
             hitStopTimer = 0.042;
             screenShake = Math.max(screenShake, 8.5);
+            triggerHaptic(22);
             spawnImpactSparks(caughtDrone.x, caughtDrone.y, '#facc15');
             window.SoundFX.grabItem(count, false);
-            addFloatingText(caughtDrone.x, caughtDrone.y - 18, '[DRON] KARGO DRONU YAKALANDI', '#f59e0b', 16);
+            addFloatingText(caughtDrone.x, caughtDrone.y - 18, T('cv_drone_caught'), '#f59e0b', 16);
 
             if (count >= 3 && callbacks.onBadgeTrigger) {
               callbacks.onBadgeTrigger('triple_hunter');
@@ -1611,19 +1695,21 @@ window.SalvageGame = (() => {
 
             hitStopTimer = 0.036;
             screenShake = Math.max(screenShake, it.wasShiningCatch ? 8.5 : (it.isRare ? 7.5 : 5.2));
+            triggerHaptic(it.wasShiningCatch || it.isRare ? 20 : 12);
             spawnImpactSparks(it.x, it.y, it.wasShiningCatch ? '#fde047' : it.color);
             window.SoundFX.grabItem(count, it.isJunk);
 
+            const label = itemLabel(it);
             if (it.isJunk) {
-              addFloatingText(it.x, it.y - 14, `${it.name} (+20E)`, '#f59e0b', 14);
+              addFloatingText(it.x, it.y - 14, `${label} (+20E)`, '#f59e0b', 14);
             } else if (it.wasShiningCatch) {
-              addFloatingText(it.x, it.y - 16, `[2x PARLAYAN] ${it.name}`, '#fbbf24', 16);
+              addFloatingText(it.x, it.y - 16, T('cv_shining_caught', { mat: label }), '#fbbf24', 16);
             } else if (count === 1) {
-              addFloatingText(it.x, it.y - 14, `${it.name}`, it.color, 14);
+              addFloatingText(it.x, it.y - 14, label, it.color, 14);
             } else if (count === 2) {
-              addFloatingText(it.x, it.y - 16, `2x ÇOKLU // ${it.name}`, '#2dd4bf', 15);
+              addFloatingText(it.x, it.y - 16, T('cv_multi2', { mat: label }), '#2dd4bf', 15);
             } else {
-              addFloatingText(it.x, it.y - 18, `3x ÜÇLÜ PENÇE // ${it.name}`, '#f59e0b', 16);
+              addFloatingText(it.x, it.y - 18, T('cv_multi3', { mat: label }), '#f59e0b', 16);
             }
 
             if (count >= 3 && callbacks.onBadgeTrigger) {
@@ -1681,6 +1767,7 @@ window.SalvageGame = (() => {
           let junkEnergyTotal = 0;
 
           for (const it of hook.caughtItems) {
+            const label = itemLabel(it);
             if (it.isCargoDrone) {
               pendingCollected[it.matId] = (pendingCollected[it.matId] || 0) + 1;
               pendingTotalCollected += 1;
@@ -1692,7 +1779,7 @@ window.SalvageGame = (() => {
               addFloatingText(
                 hook.originX,
                 hook.originY - 38 - matIndex * 22,
-                `[DRON] +1 ${it.name} & TAM ENERJİ`,
+                T('cv_drone_deposit', { mat: label }),
                 '#f59e0b',
                 16
               );
@@ -1713,7 +1800,7 @@ window.SalvageGame = (() => {
               addFloatingText(
                 hook.originX + (matIndex - 0.5) * 14,
                 floatY,
-                it.wasShiningCatch ? `+${qty} ${it.name} (2x PARLAYAN!)` : `+${qty} ${it.name}`,
+                it.wasShiningCatch ? T('cv_shining_deposit', { qty, mat: label }) : `+${qty} ${label}`,
                 it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'),
                 (it.isRare || it.wasShiningCatch) ? 17 : 15
               );
@@ -1731,7 +1818,7 @@ window.SalvageGame = (() => {
             addFloatingText(
               hook.originX,
               phase === 'core' ? hook.originY + 42 : hook.originY - 56,
-              `+${junkEnergyTotal} ENERJİ (Hurda Dönüştürücü)`,
+              T('cv_energy_gain', { qty: junkEnergyTotal }),
               '#facc15',
               15
             );
@@ -1804,15 +1891,14 @@ window.SalvageGame = (() => {
             hook.hazardSlowed = true;
             hook.state = 'retracting';
             screenShake = 6;
+            triggerHaptic(24);
             window.SoundFX.stageOneSlow(hazardType);
             setBanner(
-              hazardType === 'freeze'
-                ? '1. AŞAMA DONMA: KANCA YÜKLÜ — KIRILMADI AMA ÇEKİM YAVAŞLADI!'
-                : '1. AŞAMA ERİME: KANCA YÜKLÜ — KIRILMADI AMA ÇEKİM YAVAŞLADI!',
+              hazardType === 'freeze' ? T('cv_stage1_freeze') : T('cv_stage1_melt'),
               '#facc15',
               3.0
             );
-            addFloatingText(tip.x, tip.y, 'AĞIR YAVAŞLAMA!', '#facc15', 16);
+            addFloatingText(tip.x, tip.y, T('cv_heavy_slow'), '#facc15', 16);
           }
         } else {
           triggerHookBreak(tip.x, tip.y, hazardType);
@@ -1822,7 +1908,7 @@ window.SalvageGame = (() => {
       hook.hazardLevel = Math.max(0, hook.hazardLevel - 56 * dt);
       if (hook.hazardLevel <= 0 && hook.hazardSlowed) {
         hook.hazardSlowed = false;
-        addFloatingText(tip.x, tip.y - 14, 'HIZ NORMALE DÖNDÜ!', '#4ade80', 14);
+        addFloatingText(tip.x, tip.y - 14, T('cv_speed_normal'), '#4ade80', 14);
       }
     }
   }
@@ -1874,18 +1960,53 @@ window.SalvageGame = (() => {
 
   // ==================== RENDERING ====================
 
+  function ensureStaticBgCache() {
+    if (!bgCacheCanvas) {
+      bgCacheCanvas = document.createElement('canvas');
+      bgCacheCtx = bgCacheCanvas.getContext('2d');
+    }
+    const targetW = Math.max(1, Math.round(W * activeDpr));
+    const targetH = Math.max(1, Math.round(H * activeDpr));
+    if (!bgCacheValid || bgCacheCanvas.width !== targetW || bgCacheCanvas.height !== targetH) {
+      bgCacheCanvas.width = targetW;
+      bgCacheCanvas.height = targetH;
+      bgCacheCtx.setTransform(activeDpr, 0, 0, activeDpr, 0, 0);
+      bgCacheCtx.clearRect(0, 0, W, H);
+      if (phase === 'core') {
+        renderCoreBackgroundTo(bgCacheCtx);
+      } else {
+        renderOrbitBackgroundTo(bgCacheCtx);
+      }
+      bgCacheValid = true;
+    }
+  }
+
   function draw() {
+    ctx.setTransform(activeDpr, 0, 0, activeDpr, 0, 0);
     ctx.save();
-    if (screenShake > 0.2) {
+    const shakeAllowed = getSettingsSafe().screenShake !== false;
+    if (shakeAllowed && screenShake > 0.2) {
       const sx = (Math.random() - 0.5) * screenShake;
       const sy = (Math.random() - 0.5) * screenShake;
       ctx.translate(sx, sy);
     }
 
-    if (phase === 'core') {
-      drawCoreBackground();
-    } else {
-      drawOrbitBackground();
+    ensureStaticBgCache();
+    ctx.drawImage(bgCacheCanvas, 0, 0, W, H);
+
+    // Lightweight foreground star twinkle on high quality (off in performance mode)
+    if (!effectivePerfMode && stars.length > 0) {
+      const maxStarY = phase === 'core' ? hook.originY - 8 : hook.originY + 8;
+      const limit = Math.min(18, stars.length);
+      for (let i = 0; i < limit; i++) {
+        const s = stars[i];
+        if (s.y > maxStarY) continue;
+        const alpha = 0.25 + 0.5 * Math.sin(elapsed * s.speed + s.twinkle);
+        ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r + 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     drawDepthAndHazardOverlays();
@@ -1900,131 +2021,120 @@ window.SalvageGame = (() => {
     ctx.restore();
   }
 
-  function drawTacticalGrid() {
-    ctx.save();
+  function drawTacticalGridTo(g) {
+    g.save();
     const step = 80;
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.042)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
+    g.strokeStyle = 'rgba(45, 212, 191, 0.042)';
+    g.lineWidth = 1;
+    g.beginPath();
     for (let x = step; x < W; x += step) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
+      g.moveTo(x, 0);
+      g.lineTo(x, H);
     }
     for (let y = step; y < H; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
+      g.moveTo(0, y);
+      g.lineTo(W, y);
     }
-    ctx.stroke();
+    g.stroke();
 
     // Subtle crosshair ticks at grid intersections
-    ctx.strokeStyle = 'rgba(229, 234, 240, 0.075)';
-    ctx.beginPath();
+    g.strokeStyle = 'rgba(229, 234, 240, 0.075)';
+    g.beginPath();
     for (let x = step; x < W; x += step * 2) {
       for (let y = step; y < H; y += step * 2) {
-        ctx.moveTo(x - 4, y);
-        ctx.lineTo(x + 4, y);
-        ctx.moveTo(x, y - 4);
-        ctx.lineTo(x, y + 4);
+        g.moveTo(x - 4, y);
+        g.lineTo(x + 4, y);
+        g.moveTo(x, y - 4);
+        g.lineTo(x, y + 4);
       }
     }
-    ctx.stroke();
-    ctx.restore();
+    g.stroke();
+    g.restore();
   }
 
-  function drawPlanetParallaxSilhouettes(baseY, isOrbit) {
-    ctx.save();
-    const drift = Math.sin(elapsed * 0.14) * 14;
+  function drawPlanetSilhouettesTo(g, baseY, isOrbit) {
+    g.save();
     if (planet.id === 'aethel') {
-      // Dusty slate layered rocky mesa silhouettes
-      ctx.fillStyle = isOrbit ? 'rgba(28, 33, 44, 0.55)' : 'rgba(22, 26, 36, 0.65)';
-      ctx.beginPath();
-      ctx.moveTo(0, baseY);
+      g.fillStyle = isOrbit ? 'rgba(28, 33, 44, 0.55)' : 'rgba(22, 26, 36, 0.65)';
+      g.beginPath();
+      g.moveTo(0, baseY);
       for (let x = 0; x <= W + 60; x += 55) {
-        const h = 18 + Math.sin((x + drift) * 0.011) * 14 + Math.cos((x - drift) * 0.029) * 8;
-        ctx.lineTo(x, baseY - h);
+        const h = 18 + Math.sin(x * 0.011) * 14 + Math.cos(x * 0.029) * 8;
+        g.lineTo(x, baseY - h);
       }
-      ctx.lineTo(W, baseY + 12);
-      ctx.lineTo(0, baseY + 12);
-      ctx.closePath();
-      ctx.fill();
+      g.lineTo(W, baseY + 12);
+      g.lineTo(0, baseY + 12);
+      g.closePath();
+      g.fill();
     } else if (planet.id === 'cryopyre') {
       if (isOrbit) {
-        // Glacial mist bands in upper atmosphere
-        const mistGrad = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+        const mistGrad = g.createLinearGradient(0, 0, 0, H * 0.55);
         mistGrad.addColorStop(0, 'rgba(45, 212, 191, 0.11)');
         mistGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.05)');
         mistGrad.addColorStop(1, 'rgba(10, 12, 16, 0)');
-        ctx.fillStyle = mistGrad;
-        ctx.fillRect(0, 0, W, H * 0.55);
+        g.fillStyle = mistGrad;
+        g.fillRect(0, 0, W, H * 0.55);
       } else {
-        // Volcanic ember glow from deep core & jagged basalt crags
-        const ember = ctx.createLinearGradient(0, H * 0.68, 0, H);
-        ember.addColorStop(0, 'rgba(239, 68, 68, 0)');
-        ember.addColorStop(1, 'rgba(239, 68, 68, 0.18)');
-        ctx.fillStyle = ember;
-        ctx.fillRect(0, H * 0.68, W, H * 0.32);
-
-        ctx.fillStyle = 'rgba(34, 18, 16, 0.72)';
-        ctx.beginPath();
-        ctx.moveTo(0, baseY);
+        g.fillStyle = 'rgba(34, 18, 16, 0.72)';
+        g.beginPath();
+        g.moveTo(0, baseY);
         for (let x = 0; x <= W + 40; x += 40) {
-          const spike = 14 + Math.abs(Math.sin((x + drift * 0.6) * 0.02)) * 22;
-          ctx.lineTo(x, baseY - spike);
+          const spike = 14 + Math.abs(Math.sin(x * 0.02)) * 22;
+          g.lineTo(x, baseY - spike);
         }
-        ctx.lineTo(W, baseY + 12);
-        ctx.lineTo(0, baseY + 12);
-        ctx.closePath();
-        ctx.fill();
+        g.lineTo(W, baseY + 12);
+        g.lineTo(0, baseY + 12);
+        g.closePath();
+        g.fill();
       }
     } else {
-      // Aegis-7: Distant broken warship hull & metallic wreckage silhouettes
-      ctx.fillStyle = 'rgba(28, 34, 42, 0.68)';
+      g.fillStyle = 'rgba(28, 34, 42, 0.68)';
       const wrecks = [
-        { x: W * 0.14 + drift * 0.4, w: 120, h: 34, tilt: -0.18 },
-        { x: W * 0.78 - drift * 0.5, w: 150, h: 40, tilt: 0.14 },
-        { x: W * 0.48 + drift * 0.2, w: 96, h: 24, tilt: -0.08 }
+        { x: W * 0.14, w: 120, h: 34, tilt: -0.18 },
+        { x: W * 0.78, w: 150, h: 40, tilt: 0.14 },
+        { x: W * 0.48, w: 96, h: 24, tilt: -0.08 }
       ];
       for (const wr of wrecks) {
-        ctx.save();
-        ctx.translate(wr.x, baseY - 6);
-        ctx.rotate(wr.tilt);
-        ctx.beginPath();
-        ctx.moveTo(-wr.w * 0.5, 10);
-        ctx.lineTo(-wr.w * 0.42, -wr.h * 0.7);
-        ctx.lineTo(-wr.w * 0.12, -wr.h);
-        ctx.lineTo(wr.w * 0.18, -wr.h * 0.55);
-        ctx.lineTo(wr.w * 0.48, -wr.h * 0.85);
-        ctx.lineTo(wr.w * 0.5, 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(138, 151, 170, 0.16)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.restore();
+        g.save();
+        g.translate(wr.x, baseY - 6);
+        g.rotate(wr.tilt);
+        g.beginPath();
+        g.moveTo(-wr.w * 0.5, 10);
+        g.lineTo(-wr.w * 0.42, -wr.h * 0.7);
+        g.lineTo(-wr.w * 0.12, -wr.h);
+        g.lineTo(wr.w * 0.18, -wr.h * 0.55);
+        g.lineTo(wr.w * 0.48, -wr.h * 0.85);
+        g.lineTo(wr.w * 0.5, 10);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = 'rgba(138, 151, 170, 0.16)';
+        g.lineWidth = 1.2;
+        g.stroke();
+        g.restore();
       }
     }
-    ctx.restore();
+    g.restore();
   }
 
-  function drawCoreBackground() {
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, hook.originY);
+  function renderCoreBackgroundTo(g) {
+    const skyGrad = g.createLinearGradient(0, 0, 0, hook.originY);
     skyGrad.addColorStop(0, '#080a0e');
     skyGrad.addColorStop(1, planet.id === 'cryopyre' ? '#191214' : (planet.id === 'aegis7' ? '#13171e' : '#12161e'));
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, hook.originY);
+    g.fillStyle = skyGrad;
+    g.fillRect(0, 0, W, hook.originY);
 
     for (const s of stars) {
       if (s.y > hook.originY - 8) continue;
-      const alpha = 0.25 + 0.45 * Math.sin(elapsed * s.speed + s.twinkle);
-      ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      const alpha = 0.28 + 0.36 * Math.abs(Math.sin(s.twinkle));
+      g.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
+      g.beginPath();
+      g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      g.fill();
     }
 
-    drawPlanetParallaxSilhouettes(hook.originY, false);
+    drawPlanetSilhouettesTo(g, hook.originY, false);
 
-    const crustGrad = ctx.createLinearGradient(0, hook.originY, 0, H);
+    const crustGrad = g.createLinearGradient(0, hook.originY, 0, H);
     if (planet.id === 'cryopyre') {
       crustGrad.addColorStop(0, '#191314');
       crustGrad.addColorStop(0.55, '#241312');
@@ -2038,101 +2148,103 @@ window.SalvageGame = (() => {
       crustGrad.addColorStop(0.55, '#10131a');
       crustGrad.addColorStop(1, '#0b0d12');
     }
-    ctx.fillStyle = crustGrad;
-    ctx.fillRect(0, hook.originY, W, H - hook.originY);
+    g.fillStyle = crustGrad;
+    g.fillRect(0, hook.originY, W, H - hook.originY);
 
-    drawTacticalGrid();
+    drawTacticalGridTo(g);
 
     // Subtle geological strata
-    ctx.strokeStyle = 'rgba(229,234,240,0.032)';
-    ctx.lineWidth = 1.2;
+    g.strokeStyle = 'rgba(229,234,240,0.032)';
+    g.lineWidth = 1.2;
     for (let y = hook.originY + 66; y < H; y += 78) {
-      ctx.beginPath();
+      g.beginPath();
       for (let x = 0; x <= W; x += 44) {
         const wy = y + Math.sin(x * 0.014 + y) * 6;
-        if (x === 0) ctx.moveTo(x, wy);
-        else ctx.lineTo(x, wy);
+        if (x === 0) g.moveTo(x, wy);
+        else g.lineTo(x, wy);
       }
-      ctx.stroke();
+      g.stroke();
     }
 
     // Armored industrial surface ridge
-    ctx.fillStyle = '#1e2530';
-    ctx.beginPath();
-    ctx.moveTo(0, hook.originY + 8);
+    g.fillStyle = '#1e2530';
+    g.beginPath();
+    g.moveTo(0, hook.originY + 8);
     for (let x = 0; x <= W; x += 32) {
       const bump = Math.sin(x * 0.03) * 4 + Math.cos(x * 0.07) * 2.5;
-      ctx.lineTo(x, hook.originY - 2 + bump);
+      g.lineTo(x, hook.originY - 2 + bump);
     }
-    ctx.lineTo(W, hook.originY + 12);
-    ctx.lineTo(0, hook.originY + 12);
-    ctx.closePath();
-    ctx.fill();
+    g.lineTo(W, hook.originY + 12);
+    g.lineTo(0, hook.originY + 12);
+    g.closePath();
+    g.fill();
 
-    ctx.strokeStyle = planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, hook.originY + 4);
-    ctx.lineTo(W, hook.originY + 4);
-    ctx.stroke();
+    g.strokeStyle = planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(0, hook.originY + 4);
+    g.lineTo(W, hook.originY + 4);
+    g.stroke();
   }
 
-  function drawOrbitBackground() {
-    const spaceGrad = ctx.createLinearGradient(0, 0, 0, H);
+  function renderOrbitBackgroundTo(g) {
+    const spaceGrad = g.createLinearGradient(0, 0, 0, H);
     spaceGrad.addColorStop(0, '#07090d');
     spaceGrad.addColorStop(0.68, planet.id === 'cryopyre' ? '#0e1a22' : (planet.id === 'aegis7' ? '#11151b' : '#0f131b'));
     spaceGrad.addColorStop(1, '#191f29');
-    ctx.fillStyle = spaceGrad;
-    ctx.fillRect(0, 0, W, H);
+    g.fillStyle = spaceGrad;
+    g.fillRect(0, 0, W, H);
 
     for (const s of stars) {
       if (s.y > hook.originY + 8) continue;
-      const alpha = 0.28 + 0.52 * Math.sin(elapsed * s.speed + s.twinkle);
-      ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
+      const alpha = 0.30 + 0.42 * Math.abs(Math.sin(s.twinkle));
+      g.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
+      g.beginPath();
+      g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      g.fill();
     }
 
-    drawTacticalGrid();
+    drawTacticalGridTo(g);
 
     // Subtle radar orbital arcs
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.055)';
-    ctx.lineWidth = 1;
+    g.strokeStyle = 'rgba(45, 212, 191, 0.055)';
+    g.lineWidth = 1;
     for (let r = 160; r <= Math.max(W, H) * 0.72; r += 90) {
-      ctx.beginPath();
-      ctx.arc(W / 2, H + 120, r + 100, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
+      g.beginPath();
+      g.arc(W / 2, H + 120, r + 100, Math.PI * 1.15, Math.PI * 1.85);
+      g.stroke();
     }
 
-    drawPlanetParallaxSilhouettes(hook.originY + 8, true);
+    drawPlanetSilhouettesTo(g, hook.originY + 8, true);
 
-    const surfGrad = ctx.createLinearGradient(0, hook.originY - 12, 0, H);
+    const surfGrad = g.createLinearGradient(0, hook.originY - 12, 0, H);
     surfGrad.addColorStop(0, '#1e2530');
     surfGrad.addColorStop(1, '#0b0e13');
-    ctx.fillStyle = surfGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, H);
-    ctx.lineTo(0, hook.originY + 24);
-    ctx.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fill();
+    g.fillStyle = surfGrad;
+    g.beginPath();
+    g.moveTo(0, H);
+    g.lineTo(0, hook.originY + 24);
+    g.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
+    g.lineTo(W, H);
+    g.closePath();
+    g.fill();
 
-    ctx.strokeStyle = planet.mines
+    g.strokeStyle = planet.mines
       ? 'rgba(245, 158, 11, 0.5)'
       : 'rgba(45, 212, 191, 0.42)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(0, hook.originY + 24);
-    ctx.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
-    ctx.stroke();
+    g.lineWidth = 1.8;
+    g.beginPath();
+    g.moveTo(0, hook.originY + 24);
+    g.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
+    g.stroke();
   }
 
   function drawDepthAndHazardOverlays() {
     if (!planet.hazard) {
       const lineY = phase === 'orbit' ? H * planet.orbitDeepRatio : H * planet.coreDeepRatio;
-      const rareMat = window.GameData.MATERIALS[phase === 'orbit' ? planet.orbitUnique : planet.coreUnique];
+      const rareMatId = phase === 'orbit' ? planet.orbitUnique : planet.coreUnique;
+      const rareMat = window.GameData.MATERIALS[rareMatId];
+      const rareName = window.I18n ? window.I18n.matName(rareMatId) : rareMat.name;
       ctx.save();
       ctx.strokeStyle = rareMat.color + '55';
       ctx.lineWidth = 1.3;
@@ -2146,8 +2258,8 @@ window.SalvageGame = (() => {
       ctx.font = '700 10.5px "JetBrains Mono", monospace';
       ctx.fillText(
         phase === 'orbit'
-          ? `[UZAK YÖRÜNGE] ${trUpper(rareMat.name)} KATMANI`
-          : `[DERİN KATMAN] ${trUpper(rareMat.name)} DAMARI`,
+          ? T('cv_layer_orbit', { mat: trUpper(rareName) })
+          : T('cv_layer_core', { mat: trUpper(rareName) }),
         16,
         phase === 'orbit' ? lineY - 8 : lineY + 15
       );
@@ -2181,14 +2293,16 @@ window.SalvageGame = (() => {
       ctx.stroke();
       ctx.setLineDash([]);
 
+      const labelTxt = T('cv_border_freeze');
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      const boxW = Math.min(W - 28, Math.ceil(ctx.measureText(labelTxt).width) + 18);
       ctx.fillStyle = 'rgba(10, 14, 20, 0.9)';
-      ctx.fillRect(14, lineY - 25, 300, 19);
+      ctx.fillRect(14, lineY - 25, boxW, 19);
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(14, lineY - 25, 300, 19);
+      ctx.strokeRect(14, lineY - 25, boxW, 19);
       ctx.fillStyle = '#67e8f9';
-      ctx.font = '700 10.5px "JetBrains Mono", monospace';
-      ctx.fillText('[DONMA SINIRI // -210C] KRİYO-ÇEKİRDEK', 22, lineY - 12);
+      ctx.fillText(labelTxt, 22, lineY - 12);
       ctx.restore();
     } else {
       const lineY = H * planet.coreHazardRatio;
@@ -2216,14 +2330,16 @@ window.SalvageGame = (() => {
       ctx.stroke();
       ctx.setLineDash([]);
 
+      const labelTxt = T('cv_border_melt');
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      const boxW = Math.min(W - 28, Math.ceil(ctx.measureText(labelTxt).width) + 18);
       ctx.fillStyle = 'rgba(22, 11, 10, 0.9)';
-      ctx.fillRect(14, lineY + 6, 302, 19);
+      ctx.fillRect(14, lineY + 6, boxW, 19);
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(14, lineY + 6, 302, 19);
+      ctx.strokeRect(14, lineY + 6, boxW, 19);
       ctx.fillStyle = '#fdba74';
-      ctx.font = '700 10.5px "JetBrains Mono", monospace';
-      ctx.fillText('[ERİME SINIRI // +1400C] MAGMA ALAŞIMI', 22, lineY + 19);
+      ctx.fillText(labelTxt, 22, lineY + 19);
       ctx.restore();
     }
   }
@@ -2364,7 +2480,7 @@ window.SalvageGame = (() => {
     ctx.translate(x, y);
     ctx.rotate(item.rot || 0);
 
-    if (!item.isJunk) {
+    if (!item.isJunk && !effectivePerfMode) {
       const pulse = 0.88 + 0.12 * Math.sin(elapsed * 3.0 + (item.pulse || 0));
       const halo = ctx.createRadialGradient(0, 0, r * 0.18, 0, 0, r * 1.55);
       halo.addColorStop(0, item.glow + '40');
@@ -2794,14 +2910,16 @@ window.SalvageGame = (() => {
         const pulse = 0.85 + 0.2 * Math.sin(elapsed * 10);
         ctx.save();
         ctx.translate(it.x, it.y);
-        const aura = ctx.createRadialGradient(0, 0, it.radius * 0.3, 0, 0, it.radius * 2.5 * pulse);
-        aura.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
-        aura.addColorStop(0.5, 'rgba(250, 204, 21, 0.35)');
-        aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(0, 0, it.radius * 2.5 * pulse, 0, Math.PI * 2);
-        ctx.fill();
+        if (!effectivePerfMode) {
+          const aura = ctx.createRadialGradient(0, 0, it.radius * 0.3, 0, 0, it.radius * 2.5 * pulse);
+          aura.addColorStop(0, 'rgba(254, 240, 138, 0.75)');
+          aura.addColorStop(0.5, 'rgba(250, 204, 21, 0.35)');
+          aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, 0, it.radius * 2.5 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2.2;
@@ -2833,32 +2951,36 @@ window.SalvageGame = (() => {
     }
 
     if (cargoDrone) {
-      ctx.save();
-      const pulse = 0.9 + 0.15 * Math.sin(elapsed * 12);
-      const aura = ctx.createRadialGradient(cargoDrone.x, cargoDrone.y, 4, cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse);
-      aura.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
-      aura.addColorStop(0.6, 'rgba(56, 189, 248, 0.25)');
-      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      if (!effectivePerfMode) {
+        ctx.save();
+        const pulse = 0.9 + 0.15 * Math.sin(elapsed * 12);
+        const aura = ctx.createRadialGradient(cargoDrone.x, cargoDrone.y, 4, cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse);
+        aura.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+        aura.addColorStop(0.6, 'rgba(56, 189, 248, 0.25)');
+        aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cargoDrone.x, cargoDrone.y, cargoDrone.radius * 2.4 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       drawMaterialIcon(cargoDrone.x, cargoDrone.y, cargoDrone, 1);
 
       ctx.save();
+      const droneTag = T('cv_drone_tag');
       ctx.font = '800 10.5px monospace';
       ctx.textAlign = 'center';
+      const tagW = Math.max(88, Math.ceil(ctx.measureText(droneTag).width) + 16);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.beginPath();
-      ctx.roundRect(cargoDrone.x - 46, cargoDrone.y - cargoDrone.radius - 22, 92, 16, 6);
+      ctx.roundRect(cargoDrone.x - tagW / 2, cargoDrone.y - cargoDrone.radius - 22, tagW, 16, 6);
       ctx.fill();
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.fillStyle = '#fde047';
-      ctx.fillText('KARGO DRONU', cargoDrone.x, cargoDrone.y - cargoDrone.radius - 10);
+      ctx.fillText(droneTag, cargoDrone.x, cargoDrone.y - cargoDrone.radius - 10);
       ctx.restore();
     }
   }
@@ -3144,7 +3266,7 @@ window.SalvageGame = (() => {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '700 10.5px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`Tamir Ediliyor... ${Math.max(0, hook.repairRemaining).toFixed(1)}s`, hook.originX, by - 6);
+      ctx.fillText(T('cv_repairing', { sec: Math.max(0, hook.repairRemaining).toFixed(1) }), hook.originX, by - 6);
 
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
@@ -3233,9 +3355,24 @@ window.SalvageGame = (() => {
 
   function loop(ts) {
     if (!running) return;
-    const dt = Math.min(0.05, (ts - lastTimestamp) / 1000);
+    const rawDt = Math.max(0, (ts - lastTimestamp) / 1000);
     lastTimestamp = ts;
 
+    // Runtime adaptive auto-downgrade: only trigger if < 40 FPS continuously for ~3.2s in 'auto' mode
+    if (!paused && !qte.active && !zoneCleared && (getSettingsSafe().graphics || 'auto') === 'auto' && !autoDowngraded) {
+      if (rawDt > 0.025 && rawDt < 0.5) {
+        lowFpsTimer += rawDt;
+        if (lowFpsTimer >= 3.2) {
+          autoDowngraded = true;
+          lowFpsTimer = 0;
+          applyGraphicsSettings();
+        }
+      } else if (rawDt <= 0.025) {
+        lowFpsTimer = Math.max(0, lowFpsTimer - rawDt * 1.5);
+      }
+    }
+
+    const dt = Math.min(0.05, rawDt);
     update(dt);
     if (running) {
       draw();
@@ -3256,6 +3393,8 @@ window.SalvageGame = (() => {
     resolveQTE,
     triggerTimeWarp,
     triggerMagneticPulse,
+    applyGraphicsSettings,
+    isPerfMode: () => effectivePerfMode,
     isRunning: () => running,
     getSnapshot: getMissionSnapshot
   };

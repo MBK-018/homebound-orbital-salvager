@@ -53,7 +53,7 @@ window.ShipBlueprints = (() => {
             </linearGradient>
           </defs>
 
-          ${blueprintFrame('#2dd4bf', 'CAD-01 // KAÇIŞ KAPSÜLÜ', 'L:14.2M')}
+          ${blueprintFrame('#2dd4bf', window.I18n ? window.I18n.t('cad_mk1') : 'CAD-01 // KAÇIŞ KAPSÜLÜ', 'L:14.2M')}
 
           <!-- Stage 3: Thruster & Stabilizer Fins -->
           <g class="ship-part ${hasThruster ? 'built' : 'blueprint'}">
@@ -102,7 +102,7 @@ window.ShipBlueprints = (() => {
             <line x1="286" y1="105" x2="314" y2="105" stroke="${hasNav ? '#2dd4bf' : 'rgba(45,212,191,0.32)'}" stroke-width="1.5"/>
           </g>
 
-          <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">PLAN: KAÇIŞ KAPSÜLÜ MK.I // ${doneCount}/3 MODÜL</text>
+          <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n ? window.I18n.t('plan_mk1', { done: doneCount }) : `PLAN: KAÇIŞ KAPSÜLÜ MK.I // ${doneCount}/3 MODÜL`}</text>
         </svg>
       `;
     }
@@ -138,7 +138,7 @@ window.ShipBlueprints = (() => {
             </linearGradient>
           </defs>
 
-          ${blueprintFrame('#f59e0b', 'CAD-02 // YILDIZLARARASI MEKİK', 'L:26.8M')}
+          ${blueprintFrame('#f59e0b', window.I18n ? window.I18n.t('cad_mk2') : 'CAD-02 // YILDIZLARARASI MEKİK', 'L:26.8M')}
 
           <!-- Stage 3: Twin Nacelles & Dual-Climate Thrusters -->
           <g class="ship-part ${hasFusion ? 'built' : 'blueprint'}">
@@ -190,7 +190,7 @@ window.ShipBlueprints = (() => {
               stroke-width="2" stroke-dasharray="${hasFusion ? 'none' : '4 3'}"/>
           </g>
 
-          <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">PLAN: YILDIZLARARASI MEKİK MK.II // ${doneCount}/3 MODÜL</text>
+          <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n ? window.I18n.t('plan_mk2', { done: doneCount }) : `PLAN: YILDIZLARARASI MEKİK MK.II // ${doneCount}/3 MODÜL`}</text>
         </svg>
       `;
     }
@@ -229,7 +229,7 @@ window.ShipBlueprints = (() => {
           </linearGradient>
         </defs>
 
-        ${blueprintFrame('#2dd4bf', 'CAD-03 // HİPER-SIÇRAMA GEMİSİ', 'L:42.0M')}
+        ${blueprintFrame('#2dd4bf', window.I18n ? window.I18n.t('cad_mk3') : 'CAD-03 // HİPER-SIÇRAMA GEMİSİ', 'L:42.0M')}
 
         <!-- Stage 4: Quantum Hyper-Jump Ring & Twin Nacelles -->
         <g class="ship-part ${hasWarp ? 'built' : 'blueprint'}">
@@ -284,7 +284,7 @@ window.ShipBlueprints = (() => {
           <circle cx="192" cy="105" r="5.5" fill="${hasReactor ? '#ffffff' : 'rgba(45,212,191,0.4)'}"/>
         </g>
 
-        <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">PLAN: HİPER-SIÇRAMA GEMİSİ MK.III // ${doneCount}/4 MODÜL</text>
+        <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n ? window.I18n.t('plan_mk3', { done: doneCount }) : `PLAN: HİPER-SIÇRAMA GEMİSİ MK.III // ${doneCount}/4 MODÜL`}</text>
       </svg>
     `;
   }
@@ -346,8 +346,8 @@ window.ShipBlueprints = (() => {
           <circle cx="102" cy="118" r="34" fill="url(#aethelPlanet)" stroke="#a78bfa" stroke-width="1.6"/>
           <ellipse cx="102" cy="118" rx="48" ry="11" fill="none" stroke="rgba(167,139,250,0.48)" stroke-width="1.8" transform="rotate(-14 102 118)"/>
           <text x="102" y="178" text-anchor="middle" fill="#e5eaf0" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">1. AETHEL</text>
-          <text x="102" y="194" text-anchor="middle" fill="#a78bfa" font-size="9.5" font-family="JetBrains Mono, monospace">Kristal &amp; Nav. Çipi</text>
-          ${aethelActive ? `<text x="102" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">[AKTİF KONUM]</text>` : ''}
+          <text x="102" y="194" text-anchor="middle" fill="#a78bfa" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n.t('map_aethel_sub')}</text>
+          ${aethelActive ? `<text x="102" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
         <!-- Planet 2: Cryo-Pyre -->
@@ -355,10 +355,10 @@ window.ShipBlueprints = (() => {
           ${cryoActive ? `<circle cx="300" cy="118" r="47" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
           <circle cx="300" cy="118" r="35" fill="${cryoUnlocked ? 'url(#cryoPyrePlanet)' : '#171d27'}"
             stroke="${cryoUnlocked ? '#f59e0b' : 'rgba(138,151,170,0.32)'}" stroke-width="1.8"/>
-          ${!cryoUnlocked ? `<text x="300" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">KİLİTLİ</text>` : ''}
+          ${!cryoUnlocked ? `<text x="300" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>` : ''}
           <text x="300" y="178" text-anchor="middle" fill="${cryoUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">2. CRYO-PYRE</text>
-          <text x="300" y="194" text-anchor="middle" fill="${cryoUnlocked ? '#2dd4bf' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${cryoUnlocked ? 'Magma &amp; Kriyo' : 'Mk.I Kapsül Gerekli'}</text>
-          ${cryoActive ? `<text x="300" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">[AKTİF KONUM]</text>` : ''}
+          <text x="300" y="194" text-anchor="middle" fill="${cryoUnlocked ? '#2dd4bf' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${cryoUnlocked ? window.I18n.t('map_cryo_sub') : window.I18n.t('map_mk1_req')}</text>
+          ${cryoActive ? `<text x="300" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
         <!-- Planet 3: Aegis-7 -->
@@ -366,10 +366,10 @@ window.ShipBlueprints = (() => {
           ${aegisActive ? `<circle cx="500" cy="118" r="47" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
           <circle cx="500" cy="118" r="35" fill="${aegisUnlocked ? 'url(#aegisPlanet)' : '#171d27'}"
             stroke="${aegisUnlocked ? '#f59e0b' : 'rgba(138,151,170,0.32)'}" stroke-width="1.8"/>
-          ${aegisUnlocked ? `<circle cx="486" cy="108" r="3.2" fill="#ef4444"/><circle cx="514" cy="126" r="3.2" fill="#2dd4bf"/>` : `<text x="500" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">KİLİTLİ</text>`}
+          ${aegisUnlocked ? `<circle cx="486" cy="108" r="3.2" fill="#ef4444"/><circle cx="514" cy="126" r="3.2" fill="#2dd4bf"/>` : `<text x="500" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>`}
           <text x="500" y="178" text-anchor="middle" fill="${aegisUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">3. AEGIS-7</text>
-          <text x="500" y="194" text-anchor="middle" fill="${aegisUnlocked ? '#f59e0b' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${aegisUnlocked ? 'Nötron &amp; Kuantum' : 'Mk.II Mekik Gerekli'}</text>
-          ${aegisActive ? `<text x="500" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">[AKTİF KONUM]</text>` : ''}
+          <text x="500" y="194" text-anchor="middle" fill="${aegisUnlocked ? '#f59e0b' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${aegisUnlocked ? window.I18n.t('map_aegis_sub') : window.I18n.t('map_mk2_req')}</text>
+          ${aegisActive ? `<text x="500" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
         <!-- Homebound Warp Beacon -->
@@ -377,8 +377,8 @@ window.ShipBlueprints = (() => {
           <circle cx="678" cy="118" r="30" fill="url(#homeBeacon)" opacity="${mk3Done ? '0.92' : '0.25'}"/>
           <polygon points="678,96 686,112 702,118 686,124 678,140 670,124 654,118 670,112"
             fill="${mk3Done ? '#2dd4bf' : '#262f3d'}" stroke="${mk3Done ? '#ccfbf1' : '#5d697a'}" stroke-width="1.5"/>
-          <text x="678" y="178" text-anchor="middle" fill="${mk3Done ? '#2dd4bf' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">EVE DÖNÜŞ</text>
-          <text x="678" y="194" text-anchor="middle" fill="${mk3Done ? '#99f6e4' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${mk3Done ? 'Sıçramaya Hazır' : 'Mk.III Gemi Gerekli'}</text>
+          <text x="678" y="178" text-anchor="middle" fill="${mk3Done ? '#2dd4bf' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">${window.I18n.t('map_home')}</text>
+          <text x="678" y="194" text-anchor="middle" fill="${mk3Done ? '#99f6e4' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${mk3Done ? window.I18n.t('map_home_ready') : window.I18n.t('map_home_req')}</text>
         </g>
       </svg>
     `;

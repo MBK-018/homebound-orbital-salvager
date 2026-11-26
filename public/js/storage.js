@@ -4,7 +4,60 @@ window.GameStorage = (() => {
   const STORAGE_KEY = 'homebound_orbital_salvager_v1';
   const MUTE_KEY = 'homebound_orbital_salvager_muted';
   const BADGES_KEY = 'homebound_orbital_salvager_badges';
+  const SETTINGS_KEY = 'homebound_orbital_salvager_settings_v1';
   const SAVE_VERSION = 5;
+
+  function detectDefaultLang() {
+    try {
+      const navLang = String((navigator && (navigator.language || navigator.userLanguage)) || '').toLowerCase();
+      return navLang.startsWith('tr') ? 'tr' : 'en';
+    } catch (e) {
+      return 'en';
+    }
+  }
+
+  function createDefaultSettings() {
+    return {
+      lang: detectDefaultLang(),
+      masterVolume: 80,
+      graphics: 'auto', // 'auto' | 'high' | 'performance'
+      screenShake: true,
+      haptics: true,
+      autoSkipCutscenes: false
+    };
+  }
+
+  function loadSettings() {
+    const def = createDefaultSettings();
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return def;
+      const parsed = JSON.parse(raw);
+      const out = { ...def };
+      if (parsed.lang === 'tr' || parsed.lang === 'en') out.lang = parsed.lang;
+      if (typeof parsed.masterVolume === 'number' && !Number.isNaN(parsed.masterVolume)) {
+        out.masterVolume = Math.max(0, Math.min(100, Math.round(parsed.masterVolume)));
+      }
+      if (parsed.graphics === 'auto' || parsed.graphics === 'high' || parsed.graphics === 'performance') {
+        out.graphics = parsed.graphics;
+      }
+      if (typeof parsed.screenShake === 'boolean') out.screenShake = parsed.screenShake;
+      if (typeof parsed.haptics === 'boolean') out.haptics = parsed.haptics;
+      if (typeof parsed.autoSkipCutscenes === 'boolean') out.autoSkipCutscenes = parsed.autoSkipCutscenes;
+      return out;
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function saveSettings(settings) {
+    try {
+      const merged = { ...createDefaultSettings(), ...(settings || {}) };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+    } catch (e) {
+      // ignore
+    }
+  }
 
   function createDefaultState() {
     return {
@@ -253,9 +306,13 @@ window.GameStorage = (() => {
     STORAGE_KEY,
     MUTE_KEY,
     BADGES_KEY,
+    SETTINGS_KEY,
     SAVE_VERSION,
     createDefaultState,
     createSandboxState,
+    createDefaultSettings,
+    loadSettings,
+    saveSettings,
     deepMerge,
     hasSavedGame,
     load,

@@ -3339,4 +3339,251 @@ kbd {
   }
 }
 
+/* ==================== PERFORMANCE MODE & CENTRALIZED SETTINGS MODAL ==================== */
+body.perf-mode::before {
+  display: none;
+}
+
+body.perf-mode .modal-card,
+body.perf-mode .menu-card,
+body.perf-mode .pause-card,
+body.perf-mode .tc-card {
+  box-shadow: none;
+}
+
+.btn-menu-settings {
+  padding: 10px 18px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  background: rgba(17, 21, 28, 0.9);
+  border-color: var(--border-steel-hi);
+  color: var(--text-main);
+}
+
+.btn-menu-settings:hover:not(:disabled) {
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+}
+
+.settings-modal-card {
+  max-width: 510px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-top: 3px solid var(--accent-teal);
+}
+
+.settings-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-steel);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-steel);
+  border-radius: var(--radius-sharp);
+}
+
+.setting-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.setting-label-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setting-label {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-main);
+}
+
+.setting-sub {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--accent-teal);
+  letter-spacing: 0.04em;
+}
+
+.seg-group {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.seg-group-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+
+.seg-btn {
+  appearance: none;
+  background: #141923;
+  border: 1px solid var(--border-steel-hi);
+  border-radius: var(--radius-sharp);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 6px 11px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+  white-space: nowrap;
+}
+
+.seg-btn:hover {
+  border-color: var(--text-main);
+  color: var(--text-main);
+}
+
+.seg-btn:active {
+  transform: translateY(1px);
+}
+
+.seg-btn.active {
+  background: rgba(45, 212, 191, 0.16);
+  border-color: var(--accent-teal);
+  color: #ccfbf1;
+}
+
+.volume-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 175px;
+  flex: 0 1 215px;
+}
+
+.tactical-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  background: #1a212e;
+  border: 1px solid var(--border-steel-hi);
+  border-radius: 1px;
+  outline: none;
+  cursor: pointer;
+}
+
+.tactical-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  background: var(--accent-amber);
+  border: 1px solid #fef3c7;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+.tactical-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  background: var(--accent-amber);
+  border: 1px solid #fef3c7;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+.volume-val {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-amber-hi);
+  min-width: 38px;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .settings-modal-card {
+    padding: 16px 14px;
+    gap: 10px;
+  }
+
+  .setting-row {
+    padding: 8px 9px;
+    gap: 8px;
+  }
+
+  .setting-label {
+    font-size: 0.78rem;
+  }
+
+  .seg-btn {
+    font-size: 0.66rem;
+    padding: 6px 8px;
+  }
+
+  .volume-slider-wrap {
+    min-width: 135px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .settings-modal-card {
+    max-width: 680px;
+    max-height: 94dvh;
+    padding: 12px 16px;
+    gap: 8px;
+  }
+
+  .settings-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .setting-row {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .setting-row-stack {
+    grid-column: span 2;
+    gap: 5px;
+  }
+
+  .setting-label {
+    font-size: 0.74rem;
+  }
+
+  .seg-btn {
+    font-size: 0.65rem;
+    padding: 4px 7px;
+  }
+
+  .volume-slider-wrap {
+    min-width: 120px;
+  }
+}
+
+
 

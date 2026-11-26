@@ -143,8 +143,21 @@ window.WarpSequence = (() => {
     }
 
     const cfg = TARGET_VISUALS[targetId] || TARGET_VISUALS.cryopyre;
-    titleEl.textContent = cfg.title;
-    subEl.textContent = cfg.subtitle;
+    if (window.I18n) {
+      if (targetId === 'home') {
+        titleEl.textContent = window.I18n.t('warp_home_title');
+        subEl.textContent = window.I18n.t('warp_home_sub');
+      } else {
+        const p = window.GameData && window.GameData.PLANETS[targetId];
+        titleEl.textContent = p
+          ? window.I18n.t('warp_planet_title', { index: p.index, name: window.I18n.upper(p.name) })
+          : cfg.title;
+        subEl.textContent = window.I18n.t('warp_planet_sub');
+      }
+    } else {
+      titleEl.textContent = cfg.title;
+      subEl.textContent = cfg.subtitle;
+    }
     overlay.classList.remove('hidden');
 
     const W = Math.max(640, window.innerWidth);

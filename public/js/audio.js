@@ -3,10 +3,11 @@
 window.SoundFX = (() => {
   let ctx = null;
   let muted = false;
+  let masterVolume = 0.8; // 0..1
   let lastHazardBeep = 0;
 
   function ensureContext() {
-    if (muted) return null;
+    if (muted || masterVolume <= 0.001) return null;
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
@@ -23,12 +24,22 @@ window.SoundFX = (() => {
   }
 
   function isMuted() {
-    return muted;
+    return muted || masterVolume <= 0.001;
+  }
+
+  function setMasterVolume(pct) {
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    masterVolume = clamped / 100;
+  }
+
+  function getMasterVolume() {
+    return Math.round(masterVolume * 100);
   }
 
   function playTone(freq, endFreq, duration, type = 'sine', volume = 0.14, delay = 0) {
     const c = ensureContext();
     if (!c) return;
+    const scaledVol = Math.max(0.0002, volume * masterVolume);
     const now = c.currentTime + delay;
     const osc = c.createOscillator();
     const gain = c.createGain();
@@ -38,7 +49,7 @@ window.SoundFX = (() => {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+    gain.gain.linearRampToValueAtTime(scaledVol, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
@@ -50,6 +61,7 @@ window.SoundFX = (() => {
   function playNoise(duration, filterFreq = 1200, filterType = 'bandpass', volume = 0.12, delay = 0) {
     const c = ensureContext();
     if (!c) return;
+    const scaledVol = Math.max(0.0002, volume * masterVolume);
     const now = c.currentTime + delay;
     const sampleRate = c.sampleRate;
     const length = Math.floor(sampleRate * duration);
@@ -68,7 +80,7 @@ window.SoundFX = (() => {
     filter.Q.value = 1.8;
 
     const gain = c.createGain();
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(scaledVol, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     src.connect(filter);
@@ -81,6 +93,8 @@ window.SoundFX = (() => {
   return {
     setMuted,
     isMuted,
+    setMasterVolume,
+    getMasterVolume,
 
     launchHook(overcharged = false) {
       // Sharp mechanical pneumatic latch + metallic snap + cable zip

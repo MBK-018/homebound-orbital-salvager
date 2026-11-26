@@ -1,140 +1,287 @@
 // Homebound: Orbital Salvager — Narrative Terminal Cutscene Engine (4 Story Checkpoints)
 
 window.TerminalCutscenes = (() => {
-  const SCENES = {
-    intro: {
-      id: 'intro',
-      header: 'ACİL DURUM TELSİZİ // SİNYAL ARANIYOR...',
-      steps: [
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Günaydın efendim. Kötü haberle başlayayım: Ana gemimiz yörüngede yaklaşık dört bin parçaya ayrıldı.'
-        },
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'İyi haber ne?'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Kaskınız hâlâ tek parça ve yerçekimi bizi az önce Aethel adlı gezegene doğru çekmeye başladı. İniş biraz... sert olacak.'
-        },
-        {
-          type: 'glitch',
-          duration: 1150,
-          label: 'SİNYAL KESİNTİSİ // ATMOSFER GİRİŞİ...',
-          nextHeader: 'AETHEL YÖRÜNGESİ // ACİL KURTARMA PLATFORMUNA KENETLENİLDİ'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Tebrikler, hayattayız. Elimizde hurda bir kurtarma platformu ve çalışan tek bir mekanik kanca var. Eve dönmek için sıfırdan bir gemi inşa etmemiz gerekecek.'
-        },
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'Kancayı ısıt Arthur. İşimiz uzun.'
-        }
-      ]
+  const SCENES_BY_LANG = {
+    tr: {
+      intro: {
+        id: 'intro',
+        header: 'ACİL DURUM TELSİZİ // SİNYAL ARANIYOR...',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Günaydın efendim. Kötü haberle başlayayım: Ana gemimiz yörüngede yaklaşık dört bin parçaya ayrıldı.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'İyi haber ne?'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Kaskınız hâlâ tek parça ve yerçekimi bizi az önce Aethel adlı gezegene doğru çekmeye başladı. İniş biraz... sert olacak.'
+          },
+          {
+            type: 'glitch',
+            duration: 1150,
+            label: 'SİNYAL KESİNTİSİ // ATMOSFER GİRİŞİ...',
+            nextHeader: 'AETHEL YÖRÜNGESİ // ACİL KURTARMA PLATFORMUNA KENETLENİLDİ'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Tebrikler, hayattayız. Elimizde hurda bir kurtarma platformu ve çalışan tek bir mekanik kanca var. Eve dönmek için sıfırdan bir gemi inşa etmemiz gerekecek.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Kancayı ısıt Arthur. İşimiz uzun.'
+          }
+        ]
+      },
+      mk1_complete: {
+        id: 'mk1_complete',
+        header: 'YÖRÜNGE ÇIKIŞI // MK.I KAÇIŞ KAPSÜLÜ AKTİF',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Kapsül uçuyor. Eve rota çiz.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Bu motorla eve ulaşmamız yaklaşık 420 yıl sürer efendim. Ancak yakın sistemde Cryo-Pyre var. Çekirdeği +1400°C magma, yörüngesi -210°C buzul.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Yani ya yanacağız ya donacağız.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'İkisini aynı gün içinde deneyimleme şansınız yüksek. Ama gelişmiş bir mekik için gereken alaşımlar sadece orada.'
+          }
+        ]
+      },
+      mk2_complete: {
+        id: 'mk2_complete',
+        header: 'RADAR UYARISI // AEGIS-7 FİLO MEZARLIĞI',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Uyarı: Aegis-7 yörüngesinde aktif Plazma ve EMP mayınları tespit edildi. Eski bir keşif filosu burada mahsur kalmış.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Onlar çıkamamış ama bizim eve dönüş motoru için gereken Kuantum çekirdekleri burada, değil mi?'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Maalesef evet. Kancayı mayınlardan uzak tutmanızı önemle rica ediyorum; sigorta poliçeniz patlama hasarını kapsamıyor.'
+          }
+        ]
+      },
+      mk3_finale: {
+        id: 'mk3_finale',
+        header: 'HİPER-SIÇRAMA PROTOKOLÜ // MK.III HAZIR',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Hiper-sıçrama motoru %100 dolu. Hesaplamalarıma göre gövdenin bu sıçramaya dayanma ihtimali %64,8.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Bana fazlasıyla yeter. Ateşle Arthur.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Sizinle çalışmak her zaman kalp ritmimi zorladı efendim. Eve dönüyoruz.'
+          },
+          {
+            type: 'hyperwarp',
+            duration: 2500,
+            label: 'HİPER-SIÇRAMA AKTİF // EVE DÖNÜŞ ROTASI KİLİTLENDİ',
+            nextHeader: 'DERİN UZAY İLETİŞİMİ // ANA ÜS BAĞLANTISI'
+          },
+          {
+            type: 'line',
+            speaker: 'base',
+            name: 'ANA ÜS TELSİZİ',
+            text: 'Sinyal alındı. Eve hoş geldiniz.'
+          }
+        ]
+      }
     },
-    mk1_complete: {
-      id: 'mk1_complete',
-      header: 'YÖRÜNGE ÇIKIŞI // MK.I KAÇIŞ KAPSÜLÜ AKTİF',
-      steps: [
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'Kapsül uçuyor. Eve rota çiz.'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Bu motorla eve ulaşmamız yaklaşık 420 yıl sürer efendim. Ancak yakın sistemde Cryo-Pyre var. Çekirdeği +1400°C magma, yörüngesi -210°C buzul.'
-        },
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'Yani ya yanacağız ya donacağız.'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'İkisini aynı gün içinde deneyimleme şansınız yüksek. Ama gelişmiş bir mekik için gereken alaşımlar sadece orada.'
-        }
-      ]
-    },
-    mk2_complete: {
-      id: 'mk2_complete',
-      header: 'RADAR UYARISI // AEGIS-7 FİLO MEZARLIĞI',
-      steps: [
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Uyarı: Aegis-7 yörüngesinde aktif Plazma ve EMP mayınları tespit edildi. Eski bir keşif filosu burada mahsur kalmış.'
-        },
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'Onlar çıkamamış ama bizim eve dönüş motoru için gereken Kuantum çekirdekleri burada, değil mi?'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Maalesef evet. Kancayı mayınlardan uzak tutmanızı önemle rica ediyorum; sigorta poliçeniz patlama hasarını kapsamıyor.'
-        }
-      ]
-    },
-    mk3_finale: {
-      id: 'mk3_finale',
-      header: 'HİPER-SIÇRAMA PROTOKOLÜ // MK.III HAZIR',
-      steps: [
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Hiper-sıçrama motoru %100 dolu. Hesaplamalarıma göre gövdenin bu sıçramaya dayanma ihtimali %64,8.'
-        },
-        {
-          type: 'line',
-          speaker: 'pilot',
-          name: 'PİLOT',
-          text: 'Bana fazlasıyla yeter. Ateşle Arthur.'
-        },
-        {
-          type: 'line',
-          speaker: 'arthur',
-          name: 'A.R.T.H.U.R.',
-          text: 'Sizinle çalışmak her zaman kalp ritmimi zorladı efendim. Eve dönüyoruz.'
-        },
-        {
-          type: 'hyperwarp',
-          duration: 2500,
-          label: 'HİPER-SIÇRAMA AKTİF // EVE DÖNÜŞ ROTASI KİLİTLENDİ',
-          nextHeader: 'DERİN UZAY İLETİŞİMİ // ANA ÜS BAĞLANTISI'
-        },
-        {
-          type: 'line',
-          speaker: 'base',
-          name: 'ANA ÜS TELSİZİ',
-          text: 'Sinyal alındı. Eve hoş geldiniz.'
-        }
-      ]
+
+    en: {
+      intro: {
+        id: 'intro',
+        header: 'EMERGENCY COMMS // SEARCHING SIGNAL...',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: "Good morning, sir. I'll start with the bad news: our flagship just broke into roughly four thousand pieces in orbit."
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: "What's the good news?"
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Your helmet is still in one piece, and gravity has just pulled us toward a planet called Aethel. Landing will be... somewhat rough.'
+          },
+          {
+            type: 'glitch',
+            duration: 1150,
+            label: 'SIGNAL INTERFERENCE // ATMOSPHERIC ENTRY...',
+            nextHeader: 'AETHEL ORBIT // DOCKED AT EMERGENCY SALVAGE RIG'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: "Congratulations, we're alive. All we have is a scrap salvage rig and one working mechanical claw. We'll have to build a ship from scratch to get home."
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: "Warm up the claw, Arthur. We've got work to do."
+          }
+        ]
+      },
+      mk1_complete: {
+        id: 'mk1_complete',
+        header: 'ORBITAL ESCAPE // MK.I POD ACTIVE',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: "Pod's flying. Plot a course home."
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'At this thrust, reaching home would take roughly 420 years, sir. However, Cryo-Pyre is in a nearby system. +1400°C magma core, -210°C glacial orbit.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: 'So we either burn or freeze.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: "Odds are high you'll experience both before dinner. Still, the alloys needed for an advanced shuttle only exist there."
+          }
+        ]
+      },
+      mk2_complete: {
+        id: 'mk2_complete',
+        header: 'RADAR ALERT // AEGIS-7 FLEET GRAVEYARD',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Warning: Active Plasma and EMP mines detected in Aegis-7 orbit. An old expedition fleet was stranded here.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: "They didn't make it out, but the Quantum Cores we need for our jump drive are here, right?"
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Unfortunately, yes. I strongly advise keeping the claw away from the mines; your insurance policy does not cover blast damage.'
+          }
+        ]
+      },
+      mk3_finale: {
+        id: 'mk3_finale',
+        header: 'HYPER-JUMP PROTOCOL // MK.III READY',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Hyper-jump drive at 100%. By my calculations, hull survival probability for this jump is 64.8%.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: 'More than enough for me. Punch it, Arthur.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Working with you has always tested my pacemaker, sir. Taking us home.'
+          },
+          {
+            type: 'hyperwarp',
+            duration: 2500,
+            label: 'HYPER-JUMP ENGAGED // HOMEBOUND VECTOR LOCKED',
+            nextHeader: 'DEEP SPACE COMMS // HOME BASE LINK'
+          },
+          {
+            type: 'line',
+            speaker: 'base',
+            name: 'HOME BASE COMMS',
+            text: 'Signal received. Welcome home.'
+          }
+        ]
+      }
     }
   };
+
+  function getScene(sceneId) {
+    const lang = window.I18n ? window.I18n.getLang() : 'tr';
+    const bank = SCENES_BY_LANG[lang] || SCENES_BY_LANG.en;
+    return bank[sceneId] || SCENES_BY_LANG.tr[sceneId] || null;
+  }
+
+  function tr(key) {
+    return window.I18n ? window.I18n.t(key) : key;
+  }
 
   let overlay = null;
   let card = null;
@@ -267,7 +414,7 @@ window.TerminalCutscenes = (() => {
   }
 
   function play(sceneId, onComplete) {
-    const scene = SCENES[sceneId];
+    const scene = getScene(sceneId);
     if (!scene || !overlay) {
       if (typeof onComplete === 'function') onComplete();
       return;
@@ -281,6 +428,7 @@ window.TerminalCutscenes = (() => {
     isTyping = false;
     inEffect = false;
 
+    if (skipBtn) skipBtn.textContent = tr('tc_skip');
     headerEl.textContent = scene.header;
     historyEl.innerHTML = '';
     glitchLayer.classList.add('hidden');
@@ -337,7 +485,7 @@ window.TerminalCutscenes = (() => {
     isTyping = true;
     textEl.textContent = '';
     cursorEl.classList.remove('hidden');
-    hintEl.textContent = 'TAMAMLAMAK İÇİN DOKUN / SPACE';
+    hintEl.textContent = tr('tc_hint_complete');
 
     if (window.SoundFX && window.SoundFX.terminalSignal) {
       window.SoundFX.terminalSignal(step.speaker);
@@ -372,7 +520,7 @@ window.TerminalCutscenes = (() => {
     textEl.textContent = fullText;
     speakerBadgeEl.classList.remove('is-speaking');
     const isLast = stepIndex >= currentScene.steps.length - 1;
-    hintEl.textContent = isLast ? 'DEVAM ETMEK İÇİN DOKUN / SPACE' : 'SONRAKİ REPLİK İÇİN DOKUN / SPACE';
+    hintEl.textContent = isLast ? tr('tc_hint_finish') : tr('tc_hint_next');
   }
 
   function pushCurrentLineToHistory() {
@@ -396,7 +544,7 @@ window.TerminalCutscenes = (() => {
     card.classList.add('tc-glitching');
     glitchTextEl.textContent = step.label;
     glitchLayer.classList.remove('hidden');
-    hintEl.textContent = 'SİNYAL SENKRONİZE EDİLİYOR...';
+    hintEl.textContent = tr('tc_hint_sync');
 
     if (window.SoundFX && window.SoundFX.terminalSignal) {
       window.SoundFX.terminalSignal('glitch');
@@ -422,7 +570,7 @@ window.TerminalCutscenes = (() => {
     glitchTextEl.textContent = step.label;
     glitchLayer.classList.remove('hidden');
     warpCanvas.classList.remove('hidden');
-    hintEl.textContent = 'HİPER-SIÇRAMA SÜRÜYOR...';
+    hintEl.textContent = tr('tc_hint_warp');
 
     if (window.SoundFX && window.SoundFX.terminalSignal) {
       window.SoundFX.terminalSignal('warp');
@@ -556,7 +704,7 @@ window.TerminalCutscenes = (() => {
   }
 
   return {
-    SCENES,
+    SCENES: SCENES_BY_LANG,
     init,
     play,
     skip,
