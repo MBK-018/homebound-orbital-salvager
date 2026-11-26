@@ -1,12 +1,26 @@
 // Homebound: Orbital Salvager — Full-Viewport 2D HTML5 Canvas Engine (3 Planets, ±78° Cone, Aegis-7 Mines)
 
 window.SalvageGame = (() => {
-  let W = 1280;
-  let H = 720;
+  // Fixed logical Virtual World dimensions (completely decoupled from CSS pixels & browser zoom!)
+  const LANDSCAPE_WORLD_W = 1280;
+  const LANDSCAPE_WORLD_H = 720;
+  const PORTRAIT_WORLD_W = 480;
+  const PORTRAIT_WORLD_H = 720;
+
+  // Virtual World dimensions used by ALL physics, spawning, hitboxes and speeds
+  let W = LANDSCAPE_WORLD_W;
+  let H = LANDSCAPE_WORLD_H;
+
+  // Physical CSS viewport & camera transform (Virtual World -> Canvas CSS space)
+  let canvasCssW = 1280;
+  let canvasCssH = 720;
+  let worldScale = 1.0;
+  let offsetX = 0;
+  let offsetY = 0;
   let entityScale = 1.0;
   let activeDpr = 1;
 
-  // Offscreen static background cache (active on ALL devices — zero visual loss!)
+  // Offscreen static background cache (full-bleed viewport — active on ALL devices!)
   let bgCacheCanvas = null;
   let bgCacheCtx = null;
   let bgCacheValid = false;
@@ -29,9 +43,13 @@ window.SalvageGame = (() => {
     return it.isJunk ? window.I18n.junkName(it.matId) : window.I18n.matName(it.matId);
   }
 
-  function computeEntityScale(w, h) {
-    // Keeps desktop 1280x800 at 1.0 while proportionally scaling mobile 390x844 (~0.60) & 844x390 (~0.56)
-    return Math.max(0.54, Math.min(1.0, Math.min(w / 650, h / 540)));
+  function clientToWorld(clientX, clientY) {
+    const rect = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0 };
+    const scale = worldScale || 1;
+    return {
+      x: (clientX - rect.left - offsetX) / scale,
+      y: (clientY - rect.top - offsetY) / scale
+    };
   }
 
   function getSettingsSafe() {
@@ -237,6 +255,11 @@ window.SalvageGame = (() => {
     window.addEventListener('resize', () => {
       if (running) resizeCanvas(true);
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (running) resizeCanvas(true);
+      });
+    }
   }
 
   function getTrackerSafeRect() {
@@ -249,12 +272,13 @@ window.SalvageGame = (() => {
       const tRect = tracker.getBoundingClientRect();
       const cRect = canvas.getBoundingClientRect();
       if (tRect.width > 10 && tRect.height > 10 && cRect.width > 10) {
-        const margin = Math.round(24 * entityScale);
+        const scale = worldScale || 1;
+        const margin = Math.round(22 * entityScale);
         return {
-          x: (tRect.left - cRect.left) - margin,
-          y: (tRect.top - cRect.top) - margin,
-          w: tRect.width + margin * 2,
-          h: tRect.height + margin * 2
+          x: ((tRect.left - cRect.left - offsetX) / scale) - margin,
+          y: ((tRect.top - cRect.top - offsetY) / scale) - margin,
+          w: (tRect.width / scale) + margin * 2,
+          h: (tRect.height / scale) + margin * 2
         };
       }
       return { x: W + 999, y: H + 999, w: 0, h: 0 };
@@ -320,63 +344,82 @@ window.SalvageGame = (() => {
     if (!canvas) return;
     const parent = canvas.parentElement;
     const rect = parent ? parent.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight - 96 };
-    const newW = Math.max(280, Math.floor(rect.width || window.innerWidth));
-    const newH = Math.max(180, Math.floor(rect.height || (window.innerHeight - 96)));
+    const newCssW = Math.max(280, Math.floor(rect.width || window.innerWidth));
+    const newCssH = Math.max(180, Math.floor(rect.height || (window.innerHeight - 96)));
 
     const prevW = W;
     const prevH = H;
-    const prevScale = entityScale;
+    const prevEntityScale = entityScale;
 
-    W = newW;
-    H = newH;
-    entityScale = computeEntityScale(W, H);
+    canvasCssW = newCssW;
+    canvasCssH = newCssH;
+
+    // Fixed logical world by screen orientation (Landscape: 1280x720, Portrait: 480x720)
+    const isPortrait = canvasCssH > canvasCssW;
+    const nextW = isPortrait ? PORTRAIT_WORLD_W : LANDSCAPE_WORLD_W;
+    const nextH = isPortrait ? PORTRAIT_WORLD_H : LANDSCAPE_WORLD_H;
+
+    W = nextW;
+    H = nextH;
+    entityScale = isPortrait ? 0.72 : 1.0;
+
+    // Proportional camera scale & centered offsets (completely invariant to browser zoom!)
+    worldScale = Math.min(canvasCssW / W, canvasCssH / H);
+    offsetX = (canvasCssW - W * worldScale) * 0.5;
+    offsetY = (canvasCssH - H * worldScale) * 0.5;
+
     activeDpr = effectivePerfMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(W * activeDpr);
-    canvas.height = Math.round(H * activeDpr);
+    canvas.width = Math.round(canvasCssW * activeDpr);
+    canvas.height = Math.round(canvasCssH * activeDpr);
     bgCacheValid = false;
+
     hook.baseLength = Math.max(18, Math.round(30 * entityScale));
     if (hook.state === 'swinging') hook.length = hook.baseLength;
 
     hook.originX = Math.round(W / 2);
     if (phase === 'core') {
-      hook.originY = Math.round(Math.max(36, Math.min(118, H * 0.155)));
+      hook.originY = Math.round(H * 0.155); // 112 in Virtual World units
     } else {
-      hook.originY = Math.round(H - Math.max(36, Math.min(100, H * 0.135)));
+      hook.originY = Math.round(H * 0.865); // 623 in Virtual World units
     }
 
-    if (preserveItems && prevW > 0 && prevH > 0 && (newW !== prevW || newH !== prevH)) {
-      const sx = newW / prevW;
-      const sy = newH / prevH;
-      const sr = prevScale > 0 ? (entityScale / prevScale) : 1;
+    // Mid-run zoom or desktop window resize keeps W & H identical -> NEVER move or rescale items!
+    // Only remap coordinates if physical orientation flipped between Landscape (1280) and Portrait (480).
+    if (preserveItems && prevW > 0 && prevH > 0 && (nextW !== prevW || nextH !== prevH)) {
+      const sx = nextW / prevW;
+      const sy = nextH / prevH;
+      const sr = prevEntityScale > 0 ? (entityScale / prevEntityScale) : 1;
       for (const it of items) {
         it.x *= sx;
         it.y *= sy;
-        it.radius = Math.max(9, Math.round(it.radius * sr));
+        it.radius = Math.max(10, Math.round(it.radius * sr));
       }
       for (const m of mines) {
         m.x *= sx;
         m.y *= sy;
-        m.radius = Math.max(10, Math.round(m.radius * sr));
-        m.blastRadius = Math.max(70, Math.round(m.blastRadius * sr));
+        m.radius = Math.max(11, Math.round(m.radius * sr));
+        m.blastRadius = Math.max(78, Math.round(m.blastRadius * sr));
       }
       if (cargoDrone) {
         cargoDrone.x *= sx;
         cargoDrone.y *= sy;
-        cargoDrone.radius = Math.max(11, Math.round(cargoDrone.radius * sr));
+        cargoDrone.radius = Math.max(12, Math.round(cargoDrone.radius * sr));
       }
-      for (const s of stars) { s.x *= sx; s.y *= sy; }
-      for (const ap of ambientParticles) { ap.x *= sx; ap.y *= sy; }
+      for (const ap of ambientParticles) {
+        ap.x *= sx;
+        ap.y *= sy;
+      }
       clampEntitiesToSafeBounds();
     }
   }
 
   function generateStars() {
     stars = [];
-    const count = Math.max(105, Math.floor((W * H) / 7000));
+    const count = 135;
     for (let i = 0; i < count; i++) {
       stars.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
+        nx: Math.random(),
+        ny: Math.random(),
         r: Math.random() * 1.65 + 0.4,
         twinkle: Math.random() * Math.PI * 2,
         speed: 0.7 + Math.random() * 1.8
@@ -390,6 +433,9 @@ window.SalvageGame = (() => {
       if (!e.isPrimary) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
+      // Convert client pointer to Virtual World coordinates for consistent world-space input
+      const worldPt = clientToWorld(e.clientX, e.clientY);
+      if (Number.isNaN(worldPt.x) || Number.isNaN(worldPt.y)) return;
       if (qte.active) {
         if (qte.mode === 'aim') resolveQTE();
         return;
@@ -1676,7 +1722,8 @@ window.SalvageGame = (() => {
     const capacity = state.upgrades.multiGrab || 1;
     const winchCfg = window.GameData.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1 };
     const winchMult = winchCfg.speedMult || 1;
-    const viewportSpeedScale = Math.max(1.0, Math.min(1.45, H / 640));
+    // Constant speed scale tied strictly to Virtual World H (720) — identical at 50%, 100%, 200% zoom!
+    const viewportSpeedScale = H / 640;
 
     const curTip = getHookTip();
     const hazardType = planet.hazard ? (phase === 'orbit' ? 'freeze' : 'melt') : null;
@@ -2113,20 +2160,20 @@ window.SalvageGame = (() => {
     };
   }
 
-  // ==================== RENDERING ====================
+  // ==================== RENDERING (FULL-BLEED BG + VIRTUAL WORLD CAMERA) ====================
 
   function ensureStaticBgCache() {
     if (!bgCacheCanvas) {
       bgCacheCanvas = document.createElement('canvas');
       bgCacheCtx = bgCacheCanvas.getContext('2d');
     }
-    const targetW = Math.max(1, Math.round(W * activeDpr));
-    const targetH = Math.max(1, Math.round(H * activeDpr));
+    const targetW = Math.max(1, Math.round(canvasCssW * activeDpr));
+    const targetH = Math.max(1, Math.round(canvasCssH * activeDpr));
     if (!bgCacheValid || bgCacheCanvas.width !== targetW || bgCacheCanvas.height !== targetH) {
       bgCacheCanvas.width = targetW;
       bgCacheCanvas.height = targetH;
       bgCacheCtx.setTransform(activeDpr, 0, 0, activeDpr, 0, 0);
-      bgCacheCtx.clearRect(0, 0, W, H);
+      bgCacheCtx.clearRect(0, 0, canvasCssW, canvasCssH);
       if (phase === 'core') {
         renderCoreBackgroundTo(bgCacheCtx);
       } else {
@@ -2141,28 +2188,37 @@ window.SalvageGame = (() => {
     ctx.save();
     const shakeAllowed = getSettingsSafe().screenShake !== false;
     if (shakeAllowed && screenShake > 0.2) {
-      const sx = (Math.random() - 0.5) * screenShake;
-      const sy = (Math.random() - 0.5) * screenShake;
+      const sx = (Math.random() - 0.5) * screenShake * worldScale;
+      const sy = (Math.random() - 0.5) * screenShake * worldScale;
       ctx.translate(sx, sy);
     }
 
+    // 1. Full-bleed static background across entire CSS canvas (zero black letterboxing!)
     ensureStaticBgCache();
-    ctx.drawImage(bgCacheCanvas, 0, 0, W, H);
+    ctx.drawImage(bgCacheCanvas, 0, 0, canvasCssW, canvasCssH);
 
     // Lightweight foreground star twinkle on high quality (off in performance mode)
+    const horizonY = offsetY + hook.originY * worldScale;
     if (!effectivePerfMode && stars.length > 0) {
-      const maxStarY = phase === 'core' ? hook.originY - 8 : hook.originY + 8;
+      const maxStarY = phase === 'core' ? horizonY - 8 : horizonY + 8;
       const limit = Math.min(18, stars.length);
       for (let i = 0; i < limit; i++) {
         const s = stars[i];
-        if (s.y > maxStarY) continue;
+        const sy = s.ny * canvasCssH;
+        if (sy > maxStarY) continue;
+        const sx = s.nx * canvasCssW;
         const alpha = 0.25 + 0.5 * Math.sin(elapsed * s.speed + s.twinkle);
         ctx.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r + 0.2, 0, Math.PI * 2);
+        ctx.arc(sx, sy, s.r + 0.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+
+    // 2. Virtual World playfield transform (fixed 1280x720 landscape / 480x720 portrait)
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(worldScale, worldScale);
 
     drawDepthAndHazardOverlays();
     drawPulseWavesAndArcs();
@@ -2170,33 +2226,39 @@ window.SalvageGame = (() => {
     drawFieldItems();
     drawHookAndRig();
     drawParticlesAndTexts();
-    drawTimeWarpVignette();
     drawCanvasBanner();
+
+    ctx.restore();
+
+    // 3. Full-viewport screen-space Time Warp vignette
+    drawTimeWarpVignette();
 
     ctx.restore();
   }
 
   function drawTacticalGridTo(g) {
     g.save();
-    const step = 80;
+    const step = Math.max(28, 80 * worldScale);
+    const startX = ((offsetX % step) + step) % step;
+    const startY = ((offsetY % step) + step) % step;
     g.strokeStyle = 'rgba(45, 212, 191, 0.042)';
     g.lineWidth = 1;
     g.beginPath();
-    for (let x = step; x < W; x += step) {
+    for (let x = startX; x < canvasCssW; x += step) {
       g.moveTo(x, 0);
-      g.lineTo(x, H);
+      g.lineTo(x, canvasCssH);
     }
-    for (let y = step; y < H; y += step) {
+    for (let y = startY; y < canvasCssH; y += step) {
       g.moveTo(0, y);
-      g.lineTo(W, y);
+      g.lineTo(canvasCssW, y);
     }
     g.stroke();
 
     // Subtle crosshair ticks at grid intersections
     g.strokeStyle = 'rgba(229, 234, 240, 0.075)';
     g.beginPath();
-    for (let x = step; x < W; x += step * 2) {
-      for (let y = step; y < H; y += step * 2) {
+    for (let x = startX; x < canvasCssW; x += step * 2) {
+      for (let y = startY; y < canvasCssH; y += step * 2) {
         g.moveTo(x - 4, y);
         g.lineTo(x + 4, y);
         g.moveTo(x, y - 4);
@@ -2209,35 +2271,38 @@ window.SalvageGame = (() => {
 
   function drawPlanetSilhouettesTo(g, baseY, isOrbit) {
     g.save();
+    const s = worldScale || 1;
     if (planet.id === 'aethel') {
       g.fillStyle = isOrbit ? 'rgba(28, 33, 44, 0.55)' : 'rgba(22, 26, 36, 0.65)';
       g.beginPath();
       g.moveTo(0, baseY);
-      for (let x = 0; x <= W + 60; x += 55) {
-        const h = 18 + Math.sin(x * 0.011) * 14 + Math.cos(x * 0.029) * 8;
+      for (let x = 0; x <= canvasCssW + 60; x += 55) {
+        const wx = (x - offsetX) / s;
+        const h = (18 + Math.sin(wx * 0.011) * 14 + Math.cos(wx * 0.029) * 8) * s;
         g.lineTo(x, baseY - h);
       }
-      g.lineTo(W, baseY + 12);
+      g.lineTo(canvasCssW, baseY + 12);
       g.lineTo(0, baseY + 12);
       g.closePath();
       g.fill();
     } else if (planet.id === 'cryopyre') {
       if (isOrbit) {
-        const mistGrad = g.createLinearGradient(0, 0, 0, H * 0.55);
+        const mistGrad = g.createLinearGradient(0, 0, 0, canvasCssH * 0.55);
         mistGrad.addColorStop(0, 'rgba(45, 212, 191, 0.11)');
         mistGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.05)');
         mistGrad.addColorStop(1, 'rgba(10, 12, 16, 0)');
         g.fillStyle = mistGrad;
-        g.fillRect(0, 0, W, H * 0.55);
+        g.fillRect(0, 0, canvasCssW, canvasCssH * 0.55);
       } else {
         g.fillStyle = 'rgba(34, 18, 16, 0.72)';
         g.beginPath();
         g.moveTo(0, baseY);
-        for (let x = 0; x <= W + 40; x += 40) {
-          const spike = 14 + Math.abs(Math.sin(x * 0.02)) * 22;
+        for (let x = 0; x <= canvasCssW + 40; x += 40) {
+          const wx = (x - offsetX) / s;
+          const spike = (14 + Math.abs(Math.sin(wx * 0.02)) * 22) * s;
           g.lineTo(x, baseY - spike);
         }
-        g.lineTo(W, baseY + 12);
+        g.lineTo(canvasCssW, baseY + 12);
         g.lineTo(0, baseY + 12);
         g.closePath();
         g.fill();
@@ -2245,21 +2310,21 @@ window.SalvageGame = (() => {
     } else {
       g.fillStyle = 'rgba(28, 34, 42, 0.68)';
       const wrecks = [
-        { x: W * 0.14, w: 120, h: 34, tilt: -0.18 },
-        { x: W * 0.78, w: 150, h: 40, tilt: 0.14 },
-        { x: W * 0.48, w: 96, h: 24, tilt: -0.08 }
+        { x: offsetX + W * 0.14 * s, w: 120 * s, h: 34 * s, tilt: -0.18 },
+        { x: offsetX + W * 0.78 * s, w: 150 * s, h: 40 * s, tilt: 0.14 },
+        { x: offsetX + W * 0.48 * s, w: 96 * s, h: 24 * s, tilt: -0.08 }
       ];
       for (const wr of wrecks) {
         g.save();
-        g.translate(wr.x, baseY - 6);
+        g.translate(wr.x, baseY - 6 * s);
         g.rotate(wr.tilt);
         g.beginPath();
-        g.moveTo(-wr.w * 0.5, 10);
+        g.moveTo(-wr.w * 0.5, 10 * s);
         g.lineTo(-wr.w * 0.42, -wr.h * 0.7);
         g.lineTo(-wr.w * 0.12, -wr.h);
         g.lineTo(wr.w * 0.18, -wr.h * 0.55);
         g.lineTo(wr.w * 0.48, -wr.h * 0.85);
-        g.lineTo(wr.w * 0.5, 10);
+        g.lineTo(wr.w * 0.5, 10 * s);
         g.closePath();
         g.fill();
         g.strokeStyle = 'rgba(138, 151, 170, 0.16)';
@@ -2272,24 +2337,27 @@ window.SalvageGame = (() => {
   }
 
   function renderCoreBackgroundTo(g) {
-    const skyGrad = g.createLinearGradient(0, 0, 0, hook.originY);
+    const horizonY = offsetY + hook.originY * worldScale;
+    const skyGrad = g.createLinearGradient(0, 0, 0, Math.max(1, horizonY));
     skyGrad.addColorStop(0, '#080a0e');
     skyGrad.addColorStop(1, planet.id === 'cryopyre' ? '#191214' : (planet.id === 'aegis7' ? '#13171e' : '#12161e'));
     g.fillStyle = skyGrad;
-    g.fillRect(0, 0, W, hook.originY);
+    g.fillRect(0, 0, canvasCssW, Math.max(0, horizonY));
 
     for (const s of stars) {
-      if (s.y > hook.originY - 8) continue;
+      const sy = s.ny * canvasCssH;
+      if (sy > horizonY - 8) continue;
+      const sx = s.nx * canvasCssW;
       const alpha = 0.28 + 0.36 * Math.abs(Math.sin(s.twinkle));
       g.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
       g.beginPath();
-      g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      g.arc(sx, sy, s.r, 0, Math.PI * 2);
       g.fill();
     }
 
-    drawPlanetSilhouettesTo(g, hook.originY, false);
+    drawPlanetSilhouettesTo(g, horizonY, false);
 
-    const crustGrad = g.createLinearGradient(0, hook.originY, 0, H);
+    const crustGrad = g.createLinearGradient(0, horizonY, 0, canvasCssH);
     if (planet.id === 'cryopyre') {
       crustGrad.addColorStop(0, '#191314');
       crustGrad.addColorStop(0.55, '#241312');
@@ -2304,58 +2372,62 @@ window.SalvageGame = (() => {
       crustGrad.addColorStop(1, '#0b0d12');
     }
     g.fillStyle = crustGrad;
-    g.fillRect(0, hook.originY, W, H - hook.originY);
+    g.fillRect(0, horizonY, canvasCssW, Math.max(0, canvasCssH - horizonY));
 
     drawTacticalGridTo(g);
 
-    // Subtle geological strata
+    // Subtle geological strata across full viewport width
+    const strataStep = Math.max(36, 78 * worldScale);
     g.strokeStyle = 'rgba(229,234,240,0.032)';
     g.lineWidth = 1.2;
-    for (let y = hook.originY + 66; y < H; y += 78) {
+    for (let y = horizonY + 66 * worldScale; y < canvasCssH; y += strataStep) {
       g.beginPath();
-      for (let x = 0; x <= W; x += 44) {
-        const wy = y + Math.sin(x * 0.014 + y) * 6;
+      for (let x = 0; x <= canvasCssW; x += 44) {
+        const wy = y + Math.sin(x * 0.014 + y) * 6 * worldScale;
         if (x === 0) g.moveTo(x, wy);
         else g.lineTo(x, wy);
       }
       g.stroke();
     }
 
-    // Armored industrial surface ridge
+    // Armored industrial surface ridge edge-to-edge
     g.fillStyle = '#1e2530';
     g.beginPath();
-    g.moveTo(0, hook.originY + 8);
-    for (let x = 0; x <= W; x += 32) {
-      const bump = Math.sin(x * 0.03) * 4 + Math.cos(x * 0.07) * 2.5;
-      g.lineTo(x, hook.originY - 2 + bump);
+    g.moveTo(0, horizonY + 8 * worldScale);
+    for (let x = 0; x <= canvasCssW; x += 32) {
+      const bump = (Math.sin(x * 0.03) * 4 + Math.cos(x * 0.07) * 2.5) * worldScale;
+      g.lineTo(x, horizonY - 2 * worldScale + bump);
     }
-    g.lineTo(W, hook.originY + 12);
-    g.lineTo(0, hook.originY + 12);
+    g.lineTo(canvasCssW, horizonY + 12 * worldScale);
+    g.lineTo(0, horizonY + 12 * worldScale);
     g.closePath();
     g.fill();
 
     g.strokeStyle = planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)';
     g.lineWidth = 1.5;
     g.beginPath();
-    g.moveTo(0, hook.originY + 4);
-    g.lineTo(W, hook.originY + 4);
+    g.moveTo(0, horizonY + 4 * worldScale);
+    g.lineTo(canvasCssW, horizonY + 4 * worldScale);
     g.stroke();
   }
 
   function renderOrbitBackgroundTo(g) {
-    const spaceGrad = g.createLinearGradient(0, 0, 0, H);
+    const horizonY = offsetY + hook.originY * worldScale;
+    const spaceGrad = g.createLinearGradient(0, 0, 0, canvasCssH);
     spaceGrad.addColorStop(0, '#07090d');
     spaceGrad.addColorStop(0.68, planet.id === 'cryopyre' ? '#0e1a22' : (planet.id === 'aegis7' ? '#11151b' : '#0f131b'));
     spaceGrad.addColorStop(1, '#191f29');
     g.fillStyle = spaceGrad;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, canvasCssW, canvasCssH);
 
     for (const s of stars) {
-      if (s.y > hook.originY + 8) continue;
+      const sy = s.ny * canvasCssH;
+      if (sy > horizonY + 8) continue;
+      const sx = s.nx * canvasCssW;
       const alpha = 0.30 + 0.42 * Math.abs(Math.sin(s.twinkle));
       g.fillStyle = `rgba(229,234,240,${alpha.toFixed(2)})`;
       g.beginPath();
-      g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      g.arc(sx, sy, s.r, 0, Math.PI * 2);
       g.fill();
     }
 
@@ -2364,23 +2436,24 @@ window.SalvageGame = (() => {
     // Subtle radar orbital arcs
     g.strokeStyle = 'rgba(45, 212, 191, 0.055)';
     g.lineWidth = 1;
-    for (let r = 160; r <= Math.max(W, H) * 0.72; r += 90) {
+    const maxArcR = Math.max(canvasCssW, canvasCssH) * 0.72;
+    for (let r = 160 * worldScale; r <= maxArcR; r += Math.max(48, 90 * worldScale)) {
       g.beginPath();
-      g.arc(W / 2, H + 120, r + 100, Math.PI * 1.15, Math.PI * 1.85);
+      g.arc(canvasCssW / 2, canvasCssH + 120 * worldScale, r + 100 * worldScale, Math.PI * 1.15, Math.PI * 1.85);
       g.stroke();
     }
 
-    drawPlanetSilhouettesTo(g, hook.originY + 8, true);
+    drawPlanetSilhouettesTo(g, horizonY + 8 * worldScale, true);
 
-    const surfGrad = g.createLinearGradient(0, hook.originY - 12, 0, H);
+    const surfGrad = g.createLinearGradient(0, horizonY - 12 * worldScale, 0, canvasCssH);
     surfGrad.addColorStop(0, '#1e2530');
     surfGrad.addColorStop(1, '#0b0e13');
     g.fillStyle = surfGrad;
     g.beginPath();
-    g.moveTo(0, H);
-    g.lineTo(0, hook.originY + 24);
-    g.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
-    g.lineTo(W, H);
+    g.moveTo(0, canvasCssH);
+    g.lineTo(0, horizonY + 24 * worldScale);
+    g.quadraticCurveTo(canvasCssW / 2, horizonY - 20 * worldScale, canvasCssW, horizonY + 24 * worldScale);
+    g.lineTo(canvasCssW, canvasCssH);
     g.closePath();
     g.fill();
 
@@ -2389,12 +2462,19 @@ window.SalvageGame = (() => {
       : 'rgba(45, 212, 191, 0.42)';
     g.lineWidth = 1.8;
     g.beginPath();
-    g.moveTo(0, hook.originY + 24);
-    g.quadraticCurveTo(W / 2, hook.originY - 20, W, hook.originY + 24);
+    g.moveTo(0, horizonY + 24 * worldScale);
+    g.quadraticCurveTo(canvasCssW / 2, horizonY - 20 * worldScale, canvasCssW, horizonY + 24 * worldScale);
     g.stroke();
   }
 
   function drawDepthAndHazardOverlays() {
+    const s = worldScale || 1;
+    const visLeft = -offsetX / s;
+    const visRight = W + offsetX / s;
+    const visTop = -offsetY / s;
+    const visBottom = H + offsetY / s;
+    const visW = visRight - visLeft;
+
     if (!planet.hazard) {
       const lineY = phase === 'orbit' ? H * planet.orbitDeepRatio : H * planet.coreDeepRatio;
       const rareMatId = phase === 'orbit' ? planet.orbitUnique : planet.coreUnique;
@@ -2405,8 +2485,8 @@ window.SalvageGame = (() => {
       ctx.lineWidth = 1.3;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.moveTo(0, lineY);
-      ctx.lineTo(W, lineY);
+      ctx.moveTo(visLeft, lineY);
+      ctx.lineTo(visRight, lineY);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = rareMat.color;
@@ -2424,12 +2504,12 @@ window.SalvageGame = (() => {
 
     if (phase === 'orbit') {
       const lineY = H * planet.orbitHazardRatio;
-      const frostGrad = ctx.createLinearGradient(0, 0, 0, lineY);
+      const frostGrad = ctx.createLinearGradient(0, visTop, 0, lineY);
       frostGrad.addColorStop(0, 'rgba(45, 212, 191, 0.24)');
       frostGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.11)');
       frostGrad.addColorStop(1, 'rgba(56, 189, 248, 0.03)');
       ctx.fillStyle = frostGrad;
-      ctx.fillRect(0, 0, W, lineY);
+      ctx.fillRect(visLeft, visTop, visW, lineY - visTop);
 
       for (const ap of ambientParticles) {
         ctx.fillStyle = `rgba(186, 230, 253, ${ap.alpha})`;
@@ -2443,8 +2523,8 @@ window.SalvageGame = (() => {
       ctx.lineWidth = hook.inHazardZone ? 2.5 : 1.6;
       ctx.setLineDash([12, 8]);
       ctx.beginPath();
-      ctx.moveTo(0, lineY);
-      ctx.lineTo(W, lineY);
+      ctx.moveTo(visLeft, lineY);
+      ctx.lineTo(visRight, lineY);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -2461,12 +2541,12 @@ window.SalvageGame = (() => {
       ctx.restore();
     } else {
       const lineY = H * planet.coreHazardRatio;
-      const magmaGrad = ctx.createLinearGradient(0, lineY, 0, H);
+      const magmaGrad = ctx.createLinearGradient(0, lineY, 0, visBottom);
       magmaGrad.addColorStop(0, 'rgba(245, 158, 11, 0.05)');
       magmaGrad.addColorStop(0.35, 'rgba(234, 88, 12, 0.16)');
       magmaGrad.addColorStop(1, 'rgba(239, 68, 68, 0.34)');
       ctx.fillStyle = magmaGrad;
-      ctx.fillRect(0, lineY, W, H - lineY);
+      ctx.fillRect(visLeft, lineY, visW, visBottom - lineY);
 
       for (const ap of ambientParticles) {
         ctx.fillStyle = `rgba(251, 146, 60, ${ap.alpha})`;
@@ -2480,8 +2560,8 @@ window.SalvageGame = (() => {
       ctx.lineWidth = hook.inHazardZone ? 2.5 : 1.6;
       ctx.setLineDash([12, 8]);
       ctx.beginPath();
-      ctx.moveTo(0, lineY);
-      ctx.lineTo(W, lineY);
+      ctx.moveTo(visLeft, lineY);
+      ctx.lineTo(visRight, lineY);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -2625,7 +2705,7 @@ window.SalvageGame = (() => {
     ctx.save();
     ctx.strokeStyle = `rgba(168, 85, 247, ${0.45 + 0.25 * Math.sin(elapsed * 8)})`;
     ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeRect(5, 5, canvasCssW - 10, canvasCssH - 10);
     ctx.restore();
   }
 
@@ -3627,6 +3707,17 @@ window.SalvageGame = (() => {
     const rawDt = Math.max(0, (ts - lastTimestamp) / 1000);
     lastTimestamp = ts;
 
+    // Instant zoom / viewport sync: detect browser zoom (Ctrl+Scroll / DPR / parent resize) without lag
+    if (canvas && canvas.parentElement) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const cw = Math.max(280, Math.floor(rect.width || window.innerWidth));
+      const ch = Math.max(180, Math.floor(rect.height || (window.innerHeight - 96)));
+      const dprNow = effectivePerfMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      if (cw !== canvasCssW || ch !== canvasCssH || dprNow !== activeDpr) {
+        resizeCanvas(true);
+      }
+    }
+
     // Runtime adaptive auto-downgrade: only trigger if < 40 FPS continuously for ~3.2s in 'auto' mode
     if (!paused && !qte.active && !zoneCleared && (getSettingsSafe().graphics || 'auto') === 'auto' && !autoDowngraded) {
       if (rawDt > 0.025 && rawDt < 0.5) {
@@ -3663,6 +3754,20 @@ window.SalvageGame = (() => {
     triggerTimeWarp,
     triggerMagneticPulse,
     applyGraphicsSettings,
+    clientToWorld,
+    getWorldMetrics: () => ({
+      worldW: W,
+      worldH: H,
+      canvasCssW,
+      canvasCssH,
+      worldScale,
+      offsetX,
+      offsetY,
+      entityScale,
+      hookOriginX: hook.originX,
+      hookOriginY: hook.originY,
+      launchSpeed: hook.launchSpeed
+    }),
     isPerfMode: () => effectivePerfMode,
     isRunning: () => running,
     getSnapshot: getMissionSnapshot
