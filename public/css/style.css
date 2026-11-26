@@ -3727,6 +3727,412 @@ body.perf-mode .tc-card {
   }
 }
 
+/* ==================== DESKTOP / WIDE VIEWPORT SCALING (MAIN MENU & HANGAR ONLY) ==================== */
+@media (min-width: 1024px) {
+  body:not(.in-mission) .app-shell {
+    max-width: min(94vw, 1600px);
+    min-height: 100vh;
+    padding: 18px 24px 28px;
+    gap: 16px;
+  }
+
+  /* Main Menu Desktop Scaling */
+  #menuView.menu-view {
+    flex: 1;
+    min-height: calc(100vh - 46px);
+    padding: 32px;
+  }
+
+  #menuView .menu-card {
+    max-width: 585px;
+    padding: 44px 40px 34px;
+    gap: 18px;
+  }
+
+  #menuView .menu-badge {
+    font-size: 0.78rem;
+    padding: 5px 14px;
+  }
+
+  #menuView .menu-title {
+    font-size: 3.15rem;
+  }
+
+  #menuView .menu-tagline {
+    font-size: 0.98rem;
+    max-width: 500px;
+  }
+
+  #menuView .menu-save-info {
+    font-size: 0.82rem;
+    padding: 8px 16px;
+  }
+
+  #menuView .menu-actions {
+    max-width: 360px;
+    gap: 11px;
+  }
+
+  #menuView .menu-actions .btn {
+    padding: 13px 22px;
+    font-size: 0.98rem;
+  }
+
+  #menuView .menu-footer-hints {
+    font-size: 0.82rem;
+    gap: 12px 18px;
+  }
+
+  #menuView .menu-mute-btn {
+    padding: 8px 14px;
+    font-size: 0.82rem;
+  }
+
+  /* Hangar Top Telemetry Bar */
+  #appTopbar.topbar {
+    padding: 13px 18px;
+    gap: 14px;
+  }
+
+  #appTopbar .brand-title {
+    font-size: 1.24rem;
+  }
+
+  #appTopbar .brand-sub {
+    font-size: 0.8rem;
+  }
+
+  #appTopbar .inventory-strip {
+    gap: 8px;
+  }
+
+  #appTopbar .inv-pill {
+    padding: 6px 11px;
+    font-size: 0.84rem;
+    gap: 7px;
+  }
+
+  #appTopbar .inv-name {
+    font-size: 0.78rem;
+  }
+
+  #appTopbar .btn-sm {
+    padding: 7px 13px;
+    font-size: 0.82rem;
+  }
+
+  /* Hangar Container & Balanced Flex Stretch */
+  #hangarView.active {
+    flex: 1;
+    gap: 16px;
+  }
+
+  #hangarView .sandbox-toolbar {
+    padding: 11px 16px;
+    font-size: 0.84rem;
+  }
+
+  #hangarView .launch-bar {
+    padding: 17px 20px;
+    gap: 14px;
+  }
+
+  #hangarView .eyebrow {
+    font-size: 0.8rem;
+  }
+
+  #hangarView .launch-desc {
+    font-size: 0.94rem;
+  }
+
+  #hangarView .launch-buttons {
+    gap: 14px;
+  }
+
+  #hangarView .launch-card {
+    padding: 16px 20px;
+    gap: 16px;
+  }
+
+  #hangarView .launch-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  #hangarView .launch-title {
+    font-size: 1.08rem;
+  }
+
+  #hangarView .launch-sub {
+    font-size: 0.82rem;
+  }
+
+  #hangarView .launch-cta {
+    padding: 7px 14px;
+    font-size: 0.8rem;
+  }
+
+  #hangarView .hangar-tabs {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+
+  #hangarView .tab-btn {
+    padding: 11px 20px;
+    font-size: 0.94rem;
+    gap: 8px;
+  }
+
+  #hangarView .tab-panel.active {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #hangarView .section-heading {
+    font-size: 0.84rem;
+    margin-bottom: 13px;
+    padding-bottom: 8px;
+  }
+
+  #hangarView .section-heading-spaced {
+    margin-top: 22px;
+  }
+
+  #hangarView .panel {
+    padding: 20px;
+  }
+
+  #hangarView .panel-header {
+    margin-bottom: 15px;
+    padding-bottom: 12px;
+  }
+
+  #hangarView .panel-header h2 {
+    font-size: 1.2rem;
+  }
+
+  #hangarView .panel-sub {
+    font-size: 0.88rem;
+  }
+
+  #hangarView .badge,
+  #hangarView .pill-btn {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+  }
+
+  #hangarView .btn-sm {
+    padding: 8px 14px;
+    font-size: 0.82rem;
+  }
+
+  /* Shipyard CAD Blueprint & Stages Balance */
+  #hangarView .shipyard-grid {
+    flex: 1;
+    grid-template-columns: 1.18fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  #hangarView .blueprint-panel,
+  #hangarView .stages-panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #hangarView .blueprint-stage {
+    flex: 1;
+    min-height: 330px;
+    padding: 18px;
+  }
+
+  #hangarView .ship-svg {
+    max-width: 560px;
+  }
+
+  #hangarView .blueprint-footer {
+    margin-top: 14px;
+    font-size: 0.88rem;
+  }
+
+  #hangarView .stage-list {
+    flex: 1;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  #hangarView .stage-card {
+    padding: 15px 16px;
+    gap: 10px;
+  }
+
+  #hangarView .stage-name {
+    font-size: 1.02rem;
+  }
+
+  #hangarView .stage-status {
+    font-size: 0.76rem;
+    padding: 4px 10px;
+  }
+
+  #hangarView .cost-chip {
+    font-size: 0.8rem;
+    padding: 4px 10px;
+  }
+
+  /* Upgrades, Abilities & Attachments Cards */
+  #hangarView .upgrades-grid {
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 16px;
+  }
+
+  #hangarView .upgrade-card {
+    padding: 18px;
+    gap: 11px;
+    min-height: 215px;
+  }
+
+  #hangarView .upgrade-title {
+    font-size: 1.05rem;
+  }
+
+  #hangarView .upgrade-cur,
+  #hangarView .upgrade-next-label {
+    font-size: 0.82rem;
+  }
+
+  #hangarView .upgrade-desc {
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  #hangarView .attachment-slot-bar {
+    padding: 15px 18px;
+    margin-bottom: 16px;
+  }
+
+  #hangarView .attachment-slot-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  #hangarView .attachment-slot-eyebrow {
+    font-size: 0.72rem;
+  }
+
+  #hangarView .attachment-slot-val {
+    font-size: 1rem;
+  }
+
+  /* Refinery & Star Map */
+  #hangarView .refinery-layout {
+    gap: 16px;
+  }
+
+  #hangarView .refinery-grid {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+  }
+
+  #hangarView .recipe-card {
+    padding: 16px;
+    gap: 10px;
+  }
+
+  #hangarView .recipe-flow {
+    font-size: 0.82rem;
+    padding: 8px 11px;
+  }
+
+  #hangarView .dismantle-panel {
+    margin-top: 16px;
+  }
+
+  #hangarView .starmap-svg {
+    max-height: 310px;
+  }
+
+  #hangarView .planet-cards-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  #hangarView .planet-card {
+    padding: 17px;
+    gap: 10px;
+  }
+
+  #hangarView .planet-card-title {
+    font-size: 1.1rem;
+  }
+
+  #hangarView .planet-card-desc {
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+}
+
+@media (min-width: 1440px) {
+  body:not(.in-mission) .app-shell {
+    padding: 22px 32px 32px;
+    gap: 18px;
+  }
+
+  #menuView .menu-card {
+    max-width: 620px;
+    padding: 50px 46px 38px;
+    gap: 20px;
+  }
+
+  #menuView .menu-title {
+    font-size: 3.5rem;
+  }
+
+  #menuView .menu-tagline {
+    font-size: 1.04rem;
+    max-width: 520px;
+  }
+
+  #menuView .menu-actions {
+    max-width: 380px;
+    gap: 12px;
+  }
+
+  #menuView .menu-actions .btn {
+    padding: 14px 24px;
+    font-size: 1.02rem;
+  }
+
+  #hangarView.active {
+    gap: 18px;
+  }
+
+  #hangarView .blueprint-stage {
+    min-height: 410px;
+    padding: 24px;
+  }
+
+  #hangarView .ship-svg {
+    max-width: 660px;
+  }
+
+  #hangarView .upgrades-grid {
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 18px;
+  }
+
+  #hangarView .upgrade-card {
+    padding: 20px;
+    min-height: 235px;
+  }
+
+  #hangarView .starmap-svg {
+    max-height: 360px;
+  }
+}
+
+
 
 
 
