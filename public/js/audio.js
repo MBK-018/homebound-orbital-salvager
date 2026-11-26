@@ -274,6 +274,27 @@ window.SoundFX = (() => {
       }
     },
 
+    sonarPing(level = 1) {
+      // Crisp sci-fi cyan sonar ping + subtle deep echo
+      const base = level >= 3 ? 1240 : (level === 2 ? 1140 : 1040);
+      playTone(base, base * 0.96, 0.30, 'sine', 0.13, 0);
+      playTone(base * 1.5, base * 1.44, 0.16, 'triangle', 0.055, 0.015);
+      playTone(base * 0.96, base * 0.92, 0.24, 'sine', 0.055, 0.17);
+    },
+
+    geyserWarn() {
+      // Low subterranean tremor & pressure hiss before tidal geyser eruption
+      playTone(92, 130, 0.34, 'triangle', 0.08, 0);
+      playNoise(0.28, 650, 'bandpass', 0.06, 0.04);
+    },
+
+    geyserErupt() {
+      // Upward plasma/gas geyser roar
+      playNoise(0.55, 1150, 'bandpass', 0.17, 0);
+      playTone(130, 420, 0.42, 'sawtooth', 0.11, 0);
+      playTone(340, 680, 0.28, 'triangle', 0.08, 0.08);
+    },
+
     warpJump() {
       // Rising hyper-engine charge + hyperspace swoosh + arrival chime
       playTone(90, 420, 1.35, 'sawtooth', 0.11, 0);

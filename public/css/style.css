@@ -1430,6 +1430,26 @@ body.in-mission {
   opacity: 0.62;
 }
 
+.ability-btn.ability-sonar {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: #0c1b22;
+}
+
+.ability-btn.ability-sonar.ready {
+  border-color: #2dd4bf;
+  background: #0f2930;
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.22);
+}
+
+.ability-btn.ability-sonar.cooling {
+  opacity: 0.64;
+  cursor: default;
+}
+
+.ability-btn.ability-sonar .ab-cost {
+  color: #67e8f9;
+}
+
 .ab-key {
   font-family: var(--font-mono);
   font-weight: 800;
@@ -1552,6 +1572,23 @@ body.in-mission {
 
 .bottom-hud-hazard.mines .hazard-fill {
   background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+.bottom-hud-hazard.umbra {
+  border-color: rgba(129, 140, 248, 0.62);
+  background: #101324;
+}
+
+.bottom-hud-hazard.umbra .hazard-title {
+  color: #a5b4fc;
+}
+
+.bottom-hud-hazard.umbra .hazard-pct {
+  color: #67e8f9;
+}
+
+.bottom-hud-hazard.umbra .hazard-fill {
+  background: linear-gradient(90deg, #6366f1, #2dd4bf);
 }
 
 /* ==================== RIGHT SIDE LIVE SHIP BUILD TRACKER (HUD) ==================== */
@@ -2833,6 +2870,21 @@ kbd {
     gap: 4px;
   }
 
+  .bottom-hud-skills.has-sonar {
+    grid-template-columns: 1fr 1fr auto;
+    gap: 3px;
+  }
+
+  .bottom-hud-skills.has-sonar .ability-btn {
+    padding: 4px 3px;
+    font-size: 0.58rem;
+    gap: 2px;
+  }
+
+  .bottom-hud-skills.has-sonar .ability-sonar .ab-cost {
+    display: none;
+  }
+
   .ability-btn {
     padding: 4px 5px;
     font-size: 0.62rem;
@@ -4054,7 +4106,7 @@ body.perf-mode .tc-card {
   }
 
   #hangarView .planet-cards-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 14px;
   }
 
@@ -4350,6 +4402,11 @@ body.perf-mode .tc-card {
 
   #hangarView .starmap-svg {
     max-height: 360px;
+  }
+
+  #hangarView .planet-cards-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
   }
 
   /* Full HD / Wide Desktop Mission HUD Polish (1440px+) */

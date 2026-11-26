@@ -117,6 +117,34 @@ window.GameData = (() => {
       planet: 'aegis7',
       metal: true,
       desc: '3. Gezegen (Aegis-7) Yörünge sıçrama teknolojisi. EMP mayınları arasında süzülen Hiper-Sıçrama anahtarı.'
+    },
+    umbraAlloy: {
+      id: 'umbraAlloy',
+      name: 'Gölge Alaşımı',
+      short: 'GA',
+      color: '#818cf8',
+      glow: '#6366f1',
+      weight: 1.9,
+      radius: 25,
+      shape: 'umbra',
+      phase: 'core',
+      planet: 'umbra9',
+      metal: true,
+      desc: '4. Gezegen (Umbra-9) karanlık çekirdek alaşımı. Gelgit gayzerleri ve gölge katmanında bulunur.'
+    },
+    plasmaCell: {
+      id: 'plasmaCell',
+      name: 'Plazma Çekirdeği',
+      short: 'PÇ',
+      color: '#34d399',
+      glow: '#10b981',
+      weight: 1.55,
+      radius: 24,
+      shape: 'plasmaCell',
+      phase: 'orbit',
+      planet: 'umbra9',
+      metal: true,
+      desc: '4. Gezegen (Umbra-9) fırtına kuşağı enerji hücresi. Karanlık yörüngede sürüklenir.'
     }
   };
 
@@ -210,6 +238,30 @@ window.GameData = (() => {
       uniqueMaterials: ['neutronAlloy', 'quantumCore'],
       coreDeepRatio: 0.60,
       orbitDeepRatio: 0.38,
+      roundDuration: 45
+    },
+    umbra9: {
+      id: 'umbra9',
+      name: 'Umbra-9',
+      subtitle: 'Gölge Fırtınası & Karanlık Sektör',
+      index: 4,
+      hazard: false,
+      mines: true,
+      darkness: true,
+      storms: true,
+      geysers: true,
+      color: '#818cf8',
+      accent: '#2dd4bf',
+      skyTop: '#05060c',
+      skyBottom: '#0d1020',
+      surfaceColor: '#1b1f2e',
+      crustColors: ['#131624', '#0c0e1a', '#06070f'],
+      description: 'Karanlık derinlik, yatay fırtına kuşakları ve gelgit gayzerleri! Sonar Modülü ile karanlığı tara; Gölge Alaşımı ve Plazma Çekirdeği çıkar.',
+      coreUnique: 'umbraAlloy',
+      orbitUnique: 'plasmaCell',
+      uniqueMaterials: ['umbraAlloy', 'plasmaCell'],
+      coreDeepRatio: 0.56,
+      orbitDeepRatio: 0.42,
       roundDuration: 45
     }
   };
@@ -617,6 +669,48 @@ window.GameData = (() => {
           cost: { titanium: 8, magmaAlloy: 2, aethelCrystal: 2 }
         }
       ]
+    },
+    sonar: {
+      id: 'sonar',
+      slot: 'hook',
+      icon: 'radar',
+      accent: '#2dd4bf',
+      maxLevel: 3,
+      name: 'Sonar Modülü',
+      shortName: 'Sonar',
+      desc: 'Kanca platformundan cyan radar dalgası yayarak karanlık bölgedeki gizli madenleri, kabuklu taşları ve mayınları açığa çıkarır (Tuş: F).',
+      levels: [
+        {
+          level: 1,
+          label: 'Seviye 1 (Temel Tarayıcı)',
+          range: 490,
+          revealDuration: 3.5,
+          cooldown: 7.5,
+          markMines: false,
+          desc: 'Orta tarama menzili // 3.5 sn görünürlük // 7.5 sn bekleme süresi.',
+          cost: { titanium: 5, circuit: 4, navChip: 1 }
+        },
+        {
+          level: 2,
+          label: 'Seviye 2 (Derin Rezonans)',
+          range: 840,
+          revealDuration: 5.0,
+          cooldown: 5.2,
+          markMines: false,
+          desc: 'Geniş tarama menzili // 5.0 sn görünürlük // 5.2 sn bekleme süresi.',
+          cost: { titanium: 7, circuit: 5, cryoCore: 2 }
+        },
+        {
+          level: 3,
+          label: 'Seviye 3 (Tam Sektör Radar)',
+          range: 1650,
+          revealDuration: 7.0,
+          cooldown: 3.6,
+          markMines: true,
+          desc: 'Tüm oyun alanını tarar // 7.0 sn görünürlük // Mayınları belirgin kırmızı çerçeveyle işaretler.',
+          cost: { titanium: 9, neutronAlloy: 2, quantumCore: 2 }
+        }
+      ]
     }
   };
 
@@ -679,6 +773,20 @@ window.GameData = (() => {
         name: 'Kuantum Çekirdeği Parçalama',
         desc: 'Kuantum Çekirdeğini sökerek Titanyum ve devre geri kazan.',
         cost: { quantumCore: 1 },
+        output: { titanium: 2, circuit: 3 }
+      },
+      {
+        id: 'dismantle_umbra',
+        name: 'Gölge Alaşımı Parçalama',
+        desc: 'Yoğun Gölge Alaşımını yüksek verimli temel kaynaklara ayır.',
+        cost: { umbraAlloy: 1 },
+        output: { titanium: 3, circuit: 2 }
+      },
+      {
+        id: 'dismantle_plasma',
+        name: 'Plazma Çekirdeği Parçalama',
+        desc: 'Plazma Çekirdeğini sökerek bol devre ve Titanyum geri kazan.',
+        cost: { plasmaCell: 1 },
         output: { titanium: 2, circuit: 3 }
       }
     ],

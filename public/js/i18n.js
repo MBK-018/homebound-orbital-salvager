@@ -50,6 +50,8 @@ window.I18n = (() => {
       launch_orbit_cryo: '45 sn // Hurda Devre & {mat} // DONMA TEHLİKESİ{thermal}',
       launch_core_aegis: '45 sn // Titanyum & {mat} // PLAZMA MAYINLARI',
       launch_orbit_aegis: '45 sn // Hurda Devre & {mat} // EMP MAYINLARI',
+      launch_core_umbra: '45 sn // Titanyum & {mat} // KARANLIK, FIRTINA & GAYZER',
+      launch_orbit_umbra: '45 sn // Hurda Devre & {mat} // KARANLIK, FIRTINA & EMP',
       launch_thermal_hint: ' // Termal Hafıza Aktif',
 
       tab_shipyard: 'Gemi İnşası',
@@ -140,12 +142,13 @@ window.I18n = (() => {
       btn_no_element: 'Element Yok',
 
       // Star Map
-      starmap_title: 'Yıldız Haritası (3 Gezegen + Eve Dönüş)',
+      starmap_title: 'Yıldız Haritası (4 Gezegen + Eve Dönüş)',
       starmap_sub: 'Açık olan gezegenler arasında istediğin zaman geçiş yapıp gelişmiş kancanla eksik elementleri hızla toplayabilirsin.',
       planet_active: 'AKTİF KONUM',
       planet_travel: 'Bu Gezegene Git',
       planet_lock_mk1: 'KİLİTLİ (Mk.I Gerekli)',
       planet_lock_mk2: 'KİLİTLİ (Mk.II Gerekli)',
+      planet_lock_mk3: 'KİLİTLİ (Mk.III Gerekli)',
       planet_core_lbl: 'Çekirdek: Titanyum, {mat}',
       planet_orbit_lbl: 'Yörünge: Hurda Devre, {mat}',
       map_locked: 'KİLİTLİ',
@@ -155,9 +158,11 @@ window.I18n = (() => {
       map_home_req: 'Mk.III Gemi Gerekli',
       map_mk1_req: 'Mk.I Kapsül Gerekli',
       map_mk2_req: 'Mk.II Mekik Gerekli',
+      map_mk3_req: 'Mk.III Gemi Gerekli',
       map_aethel_sub: 'Kristal & Nav. Çipi',
       map_cryo_sub: 'Magma & Kriyo',
       map_aegis_sub: 'Nötron & Kuantum',
+      map_umbra_sub: 'Gölge & Plazma',
 
       // Mission HUD
       phase_core: 'ÇEKİRDEK',
@@ -188,6 +193,19 @@ window.I18n = (() => {
       hud_active_mines: '{count} AKTİF',
       hud_atmos_stable: 'ATMOSFER STABİL',
       hud_safe: 'GÜVENLİ',
+      hud_umbra_storm: 'GÖLGE FIRTINASI // KARANLIK',
+      hud_umbra_geysers: 'GÖLGE FIRTINASI // GAYZER',
+      hud_sonar_ready: 'Sonar',
+      hud_sonar_cd: '{sec}s',
+      cv_umbra_core_warn: 'UMBRA-9 ÇEKİRDEK // [UYARI] KARANLIK, FIRTINA & GAYZER',
+      cv_umbra_orbit_warn: 'UMBRA-9 YÖRÜNGE // [UYARI] KARANLIK, FIRTINA & EMP',
+      cv_sonar_ping: '[SONAR Sv.{lvl}] RADAR TARAMASI AKTİF ({sec} sn)',
+      cv_border_darkness: '[KARANLIK SINIRI] SONAR ÖNERİLİR',
+      cv_storm_band: 'FIRTINA KUŞAĞI',
+      cv_superheated_float: 'AŞIRI ISINMIŞ (+1 BONUS)',
+      cv_superheated_deposit: '+{qty} {mat} (+1 AŞIRI ISINMIŞ!)',
+      cv_geyser_warn: 'GAYZER UYARISI!',
+      cv_mine_marked: 'MAYIN',
       hud_fullscreen_enter: 'Tam Ekran',
       hud_fullscreen_exit: 'Tam Ekrandan Çık',
 
@@ -417,6 +435,8 @@ window.I18n = (() => {
       launch_orbit_cryo: '45s // Scrap Circuit & {mat} // FREEZE HAZARD{thermal}',
       launch_core_aegis: '45s // Titanium & {mat} // PLASMA MINES',
       launch_orbit_aegis: '45s // Scrap Circuit & {mat} // EMP MINES',
+      launch_core_umbra: '45s // Titanium & {mat} // DARKNESS, STORM & GEYSERS',
+      launch_orbit_umbra: '45s // Scrap Circuit & {mat} // DARKNESS, STORM & EMP',
       launch_thermal_hint: ' // Thermal Memory Active',
 
       tab_shipyard: 'Shipyard',
@@ -507,12 +527,13 @@ window.I18n = (() => {
       btn_no_element: 'No Element',
 
       // Star Map
-      starmap_title: 'Star Map (3 Planets + Return Home)',
+      starmap_title: 'Star Map (4 Planets + Return Home)',
       starmap_sub: 'Travel freely between unlocked planets anytime to gather missing elements with your upgraded claw.',
       planet_active: 'ACTIVE LOCATION',
       planet_travel: 'Travel Here',
       planet_lock_mk1: 'LOCKED (Mk.I Required)',
       planet_lock_mk2: 'LOCKED (Mk.II Required)',
+      planet_lock_mk3: 'LOCKED (Mk.III Required)',
       planet_core_lbl: 'Core: Titanium, {mat}',
       planet_orbit_lbl: 'Orbit: Scrap Circuit, {mat}',
       map_locked: 'LOCKED',
@@ -522,9 +543,11 @@ window.I18n = (() => {
       map_home_req: 'Mk.III Ship Required',
       map_mk1_req: 'Mk.I Pod Required',
       map_mk2_req: 'Mk.II Shuttle Required',
+      map_mk3_req: 'Mk.III Ship Required',
       map_aethel_sub: 'Crystal & Nav Chip',
       map_cryo_sub: 'Magma & Cryo',
       map_aegis_sub: 'Neutron & Quantum',
+      map_umbra_sub: 'Umbra & Plasma',
 
       // Mission HUD (compact for mobile EN!)
       phase_core: 'CORE',
@@ -555,6 +578,19 @@ window.I18n = (() => {
       hud_active_mines: '{count} ACTIVE',
       hud_atmos_stable: 'ATMOS STABLE',
       hud_safe: 'SAFE',
+      hud_umbra_storm: 'SHADOW STORM // DARKNESS',
+      hud_umbra_geysers: 'SHADOW STORM // GEYSERS',
+      hud_sonar_ready: 'Sonar',
+      hud_sonar_cd: '{sec}s',
+      cv_umbra_core_warn: 'UMBRA-9 CORE // [WARNING] DARKNESS, STORMS & GEYSERS',
+      cv_umbra_orbit_warn: 'UMBRA-9 ORBIT // [WARNING] DARKNESS, STORMS & EMP',
+      cv_sonar_ping: '[SONAR Lv.{lvl}] RADAR SWEEP ACTIVE ({sec}s)',
+      cv_border_darkness: '[DARKNESS ZONE] SONAR RECOMMENDED',
+      cv_storm_band: 'STORM SHEAR',
+      cv_superheated_float: 'SUPERHEATED (+1 BONUS)',
+      cv_superheated_deposit: '+{qty} {mat} (+1 SUPERHEATED!)',
+      cv_geyser_warn: 'GEYSER ALERT!',
+      cv_mine_marked: 'MINE',
       hud_fullscreen_enter: 'Fullscreen',
       hud_fullscreen_exit: 'Exit Fullscreen',
 
@@ -750,7 +786,9 @@ window.I18n = (() => {
       magmaAlloy: { name: 'Magma Alloy', short: 'MA', desc: 'Planet 2 (Cryo-Pyre) Core alloy extracted from the +1400°C molten layer.' },
       cryoCore: { name: 'Cryo-Core', short: 'CC', desc: 'Planet 2 (Cryo-Pyre) Orbit cooling cell drifting in the -210°C freeze layer.' },
       neutronAlloy: { name: 'Neutron Alloy', short: 'NA', desc: 'Planet 3 (Aegis-7) ultra-dense Core metal guarded by Plasma Mines.' },
-      quantumCore: { name: 'Quantum Core', short: 'QC', desc: 'Planet 3 (Aegis-7) hyper-jump tech drifting among EMP Mines.' }
+      quantumCore: { name: 'Quantum Core', short: 'QC', desc: 'Planet 3 (Aegis-7) hyper-jump tech drifting among EMP Mines.' },
+      umbraAlloy: { name: 'Umbra Alloy', short: 'UA', desc: 'Planet 4 (Umbra-9) deep-shadow alloy forged near tidal plasma geysers.' },
+      plasmaCell: { name: 'Plasma Core', short: 'PC', desc: 'Planet 4 (Umbra-9) storm-band energy cell drifting in dark orbit.' }
     },
     junk: {
       slagRock: 'Slag Rock',
@@ -768,6 +806,10 @@ window.I18n = (() => {
       aegis7: {
         subtitle: 'Fleet Graveyard & Minefield',
         description: 'High-risk war wreckage! Core has Plasma Mines & Neutron Alloy; Orbit has EMP Mines & Quantum Core.'
+      },
+      umbra9: {
+        subtitle: 'Shadow Storm & Dark Sector',
+        description: 'Deep darkness, horizontal wind shear, and tidal geysers! Scan with Sonar Module to salvage Umbra Alloy & Plasma Core.'
       }
     },
     ships: {
@@ -879,6 +921,16 @@ window.I18n = (() => {
           { label: 'Level 2 (Diamond Tip)', desc: 'Boosts the chance of revealing rare, high-value planetary ore from cracked geodes to 65%.' },
           { label: 'Level 3 (Plasma Auger)', desc: 'Highest rare ore odds (85%) plus a 25% chance to instantly grab and retract the revealed ore on impact.' }
         ]
+      },
+      sonar: {
+        name: 'Sonar Module',
+        shortName: 'Sonar',
+        desc: 'Emits an expanding cyan radar pulse from the rig to reveal hidden ores, geodes, and mines inside darkness (Key: F).',
+        levels: [
+          { label: 'Level 1 (Basic Scanner)', desc: 'Medium scan range // 3.5s reveal duration // 7.5s cooldown.' },
+          { label: 'Level 2 (Deep Resonance)', desc: 'Wide scan range // 5.0s reveal duration // 5.2s cooldown.' },
+          { label: 'Level 3 (Full Sector Radar)', desc: 'Full-map scan range // 7.0s reveal duration // Marks mines with crisp red warning brackets.' }
+        ]
       }
     },
     recipes: {
@@ -889,7 +941,9 @@ window.I18n = (() => {
       dismantle_magma: { name: 'Dismantle Magma Alloy', desc: 'Smelt Magma Alloy into Titanium and Scrap Circuits.' },
       dismantle_cryo: { name: 'Dismantle Cryo-Core', desc: 'Disassemble a Cryo-Core cell for base materials.' },
       dismantle_neutron: { name: 'Dismantle Neutron Alloy', desc: 'Split dense Neutron Alloy into high-yield base resources.' },
-      dismantle_quantum: { name: 'Dismantle Quantum Core', desc: 'Recover Titanium and circuits from a Quantum Core.' }
+      dismantle_quantum: { name: 'Dismantle Quantum Core', desc: 'Recover Titanium and circuits from a Quantum Core.' },
+      dismantle_umbra: { name: 'Dismantle Umbra Alloy', desc: 'Break down dense Umbra Alloy into high-yield base materials.' },
+      dismantle_plasma: { name: 'Dismantle Plasma Core', desc: 'Recover Titanium and circuits from a Plasma Core.' }
     },
     badges: {
       triple_hunter: { name: 'Triple Hunter', desc: 'Catch 3 items in a single Multi-Grab launch.' },

@@ -72,7 +72,9 @@ window.GameStorage = (() => {
         magmaAlloy: 0,
         cryoCore: 0,
         neutronAlloy: 0,
-        quantumCore: 0
+        quantumCore: 0,
+        umbraAlloy: 0,
+        plasmaCell: 0
       },
       upgrades: {
         multiGrab: 1,
@@ -88,7 +90,8 @@ window.GameStorage = (() => {
         overchargedQte: false
       },
       attachments: {
-        drill: 0
+        drill: 0,
+        sonar: 0
       },
       equippedAttachment: null,
       consumables: {
@@ -116,7 +119,7 @@ window.GameStorage = (() => {
   function createSandboxState() {
     const s = createDefaultState();
     s.isSandbox = true;
-    s.unlockedPlanets = ['aethel', 'cryopyre', 'aegis7'];
+    s.unlockedPlanets = ['aethel', 'cryopyre', 'aegis7', 'umbra9'];
     s.currentPlanet = 'aethel';
     for (const matId of Object.keys(s.inventory)) {
       s.inventory[matId] = 999;
@@ -182,6 +185,10 @@ window.GameStorage = (() => {
       merged.saveVersion = SAVE_VERSION;
       if (!Array.isArray(merged.unlockedPlanets) || merged.unlockedPlanets.length === 0) {
         merged.unlockedPlanets = ['aethel'];
+      }
+      // Returning players who already completed Mk.III automatically unlock Sector 4 (Umbra-9)
+      if (window.GameData && isShipComplete(merged, 'mk3') && !merged.unlockedPlanets.includes('umbra9')) {
+        merged.unlockedPlanets.push('umbra9');
       }
       if (!merged.unlockedPlanets.includes(merged.currentPlanet)) {
         merged.currentPlanet = 'aethel';

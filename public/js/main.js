@@ -135,6 +135,10 @@
     btnSkillE: document.getElementById('btnSkillE'),
     skillELabel: document.getElementById('skillELabel'),
     skillECost: document.getElementById('skillECost'),
+    btnSkillF: document.getElementById('btnSkillF'),
+    skillFLabel: document.getElementById('skillFLabel'),
+    skillFCost: document.getElementById('skillFCost'),
+    bottomHudSkills: document.querySelector('.bottom-hud-skills'),
 
     hudShipTracker: document.getElementById('hudShipTracker'),
     trackerTargetName: document.getElementById('trackerTargetName'),
@@ -1093,6 +1097,16 @@
       window.SalvageGame.triggerMagneticPulse();
     });
 
+    if (el.btnSkillF) {
+      el.btnSkillF.addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.btnSkillF.blur();
+        if (window.SalvageGame && typeof window.SalvageGame.triggerSonar === 'function') {
+          window.SalvageGame.triggerSonar(false);
+        }
+      });
+    }
+
     el.btnQteStop.addEventListener('click', () => {
       el.btnQteStop.blur();
       window.SalvageGame.resolveQTE();
@@ -1258,6 +1272,9 @@
           state.currentPlanet = targetId;
           window.GameStorage.save(state);
           renderAllHangar();
+          if (targetId === 'umbra9') {
+            playStoryCutscene('umbra9_arrival');
+          }
         }
       }
     });
@@ -1366,6 +1383,9 @@
     } else if (p.id === 'cryopyre') {
       el.coreLaunchSub.textContent = T('launch_core_cryo', { mat: coreMat, thermal: coreThermalHint });
       el.orbitLaunchSub.textContent = T('launch_orbit_cryo', { mat: orbitMat, thermal: orbitThermalHint });
+    } else if (p.id === 'umbra9') {
+      el.coreLaunchSub.textContent = T('launch_core_umbra', { mat: coreMat });
+      el.orbitLaunchSub.textContent = T('launch_orbit_umbra', { mat: orbitMat });
     } else {
       el.coreLaunchSub.textContent = T('launch_core_aegis', { mat: coreMat });
       el.orbitLaunchSub.textContent = T('launch_orbit_aegis', { mat: orbitMat });
@@ -1499,6 +1519,9 @@
     }
 
     if (shipDone && ship.id === 'mk3') {
+      if (!state.unlockedPlanets.includes('umbra9')) {
+        state.unlockedPlanets.push('umbra9');
+      }
       window.GameStorage.save(state);
       renderAllHangar();
 
@@ -1799,7 +1822,7 @@
 
   function renderAttachments() {
     if (!el.attachmentsGrid || !el.attachmentSlotBar) return;
-    if (!state.attachments) state.attachments = { drill: 0 };
+    if (!state.attachments) state.attachments = { drill: 0, sonar: 0 };
 
     const registry = window.GameData.HOOK_ATTACHMENTS || {};
     const equippedId = state.equippedAttachment && registry[state.equippedAttachment] && (state.attachments[state.equippedAttachment] || 0) >= 1
@@ -2162,7 +2185,9 @@
       const isCurrent = state.currentPlanet === p.id;
       const coreName = window.I18n ? window.I18n.matName(p.coreUnique) : window.GameData.MATERIALS[p.coreUnique].name;
       const orbitName = window.I18n ? window.I18n.matName(p.orbitUnique) : window.GameData.MATERIALS[p.orbitUnique].name;
-      const lockText = p.id === 'cryopyre' ? T('planet_lock_mk1') : T('planet_lock_mk2');
+      const lockText = p.id === 'cryopyre'
+        ? T('planet_lock_mk1')
+        : (p.id === 'aegis7' ? T('planet_lock_mk2') : T('planet_lock_mk3'));
       const pDesc = window.I18n ? window.I18n.planetDesc(p.id) : p.description;
 
       return `
@@ -2353,9 +2378,27 @@
       : (compactMobile ? T('hud_skill_e_lvl_sm', { lvl: eLvl }) : T('hud_skill_e_lvl', { lvl: eLvl }));
     el.skillECost.textContent = `${eCfg ? eCfg.energyCost : 35}E`;
 
-    // Bottom-Right Telemetry: Cryo-Pyre Hazard OR Aegis-7 Minefield OR Aethel Stable
+    // Modular Hook Attachment Trigger F: Sonar Module (visible only when Sonar is equipped)
+    const sonarLvl = snap.sonarLevel || 0;
+    if (el.btnSkillF) {
+      if (sonarLvl >= 1) {
+        const sReady = (snap.sonarCooldown || 0) <= 0.05;
+        el.btnSkillF.className = `ability-btn ability-sonar ${sReady ? 'ready' : 'cooling'}`;
+        el.skillFLabel.textContent = sReady
+          ? T('hud_sonar_ready')
+          : T('hud_sonar_cd', { sec: Math.max(0.1, snap.sonarCooldown).toFixed(1) });
+        el.skillFCost.textContent = `S${sonarLvl}`;
+      } else {
+        el.btnSkillF.className = 'ability-btn ability-sonar hidden';
+      }
+    }
+    if (el.bottomHudSkills) {
+      el.bottomHudSkills.classList.toggle('has-sonar', sonarLvl >= 1);
+    }
+
+    // Bottom-Right Telemetry: Cryo-Pyre Hazard OR Umbra-9 Shadow Storm OR Aegis-7 Minefield OR Aethel Stable
     if (snap.hazardType) {
-      el.hudHazardBox.classList.remove('stable', 'mines');
+      el.hudHazardBox.classList.remove('stable', 'mines', 'umbra');
       el.hudHazardBox.classList.toggle('freeze', snap.hazardType === 'freeze');
       el.hudHazardBox.classList.toggle('melt', snap.hazardType === 'melt');
       el.hudHazardBox.classList.toggle('danger', snap.hazardLevel >= 70);
@@ -2367,8 +2410,17 @@
       const pct = Math.round(snap.hazardLevel);
       el.hudHazardPct.textContent = `${pct}%`;
       el.hudHazardFill.style.width = `${pct}%`;
+    } else if (snap.planetDarkness) {
+      el.hudHazardBox.classList.remove('stable', 'freeze', 'melt', 'danger', 'mines');
+      el.hudHazardBox.classList.add('umbra');
+      el.hudHazardTitle.innerHTML = snap.phase === 'core'
+        ? `${window.Icons.svg('radar', 13)}<span>${T('hud_umbra_geysers')}</span>`
+        : `${window.Icons.svg('radar', 13)}<span>${T('hud_umbra_storm')}</span>`;
+      el.hudHazardPct.textContent = T('hud_active_mines', { count: snap.mineCount });
+      const maxM = snap.phase === 'core' ? 5 : 3;
+      el.hudHazardFill.style.width = `${Math.min(100, Math.round((snap.mineCount / maxM) * 100))}%`;
     } else if (snap.planetMines) {
-      el.hudHazardBox.classList.remove('stable', 'freeze', 'melt', 'danger');
+      el.hudHazardBox.classList.remove('stable', 'freeze', 'melt', 'danger', 'umbra');
       el.hudHazardBox.classList.add('mines');
       el.hudHazardTitle.innerHTML = snap.phase === 'core'
         ? `${window.Icons.svg('mine', 13)}<span>${T('hud_plasma_mines')}</span>`
@@ -2377,7 +2429,7 @@
       const maxM = snap.phase === 'core' ? 6 : 3;
       el.hudHazardFill.style.width = `${Math.round((snap.mineCount / maxM) * 100)}%`;
     } else {
-      el.hudHazardBox.classList.remove('freeze', 'melt', 'danger', 'mines');
+      el.hudHazardBox.classList.remove('freeze', 'melt', 'danger', 'mines', 'umbra');
       el.hudHazardBox.classList.add('stable');
       el.hudHazardTitle.innerHTML = `${window.Icons.svg('shield', 13)}<span>${T('hud_atmos_stable')}</span>`;
       el.hudHazardPct.textContent = T('hud_safe');

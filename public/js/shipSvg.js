@@ -295,10 +295,12 @@ window.ShipBlueprints = (() => {
     const cryoActive = state.currentPlanet === 'cryopyre';
     const aegisUnlocked = state.unlockedPlanets.includes('aegis7');
     const aegisActive = state.currentPlanet === 'aegis7';
+    const umbraUnlocked = state.unlockedPlanets.includes('umbra9');
+    const umbraActive = state.currentPlanet === 'umbra9';
     const mk3Done = window.GameStorage.isShipComplete(state, 'mk3');
 
     return `
-      <svg viewBox="0 0 760 240" class="starmap-svg" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 920 240" class="starmap-svg" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <radialGradient id="aethelPlanet" cx="35%" cy="35%" r="65%">
             <stop offset="0%" stop-color="#a78bfa"/>
@@ -316,6 +318,11 @@ window.ShipBlueprints = (() => {
             <stop offset="52%" stop-color="#3a475c"/>
             <stop offset="100%" stop-color="#0f1217"/>
           </radialGradient>
+          <radialGradient id="umbraPlanet" cx="35%" cy="35%" r="68%">
+            <stop offset="0%" stop-color="#818cf8"/>
+            <stop offset="48%" stop-color="#1e1b4b"/>
+            <stop offset="100%" stop-color="#050711"/>
+          </radialGradient>
           <radialGradient id="homeBeacon" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stop-color="#99f6e4"/>
             <stop offset="55%" stop-color="#2dd4bf"/>
@@ -327,58 +334,72 @@ window.ShipBlueprints = (() => {
           <circle cx="42" cy="34" r="1.2"/><circle cx="110" cy="192" r="1"/><circle cx="194" cy="48" r="1.3"/>
           <circle cx="246" cy="176" r="1.1"/><circle cx="330" cy="32" r="1.2"/><circle cx="415" cy="196" r="1.3"/>
           <circle cx="496" cy="44" r="1"/><circle cx="580" cy="186" r="1.2"/><circle cx="675" cy="52" r="1.2"/>
-          <circle cx="725" cy="175" r="1.1"/><circle cx="290" cy="145" r="0.9"/><circle cx="545" cy="95" r="1"/>
+          <circle cx="765" cy="185" r="1.1"/><circle cx="850" cy="48" r="1.2"/><circle cx="545" cy="95" r="1"/>
         </g>
 
         <!-- Route 1 -> 2 -->
-        <path d="M138,118 Q206,74 264,118" fill="none"
+        <path d="M126,118 Q192,76 244,118" fill="none"
           stroke="${cryoUnlocked ? '#2dd4bf' : 'rgba(138,151,170,0.24)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
         <!-- Route 2 -> 3 -->
-        <path d="M336,118 Q404,162 464,118" fill="none"
+        <path d="M312,118 Q376,160 432,118" fill="none"
           stroke="${aegisUnlocked ? '#f59e0b' : 'rgba(138,151,170,0.22)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
-        <!-- Route 3 -> Home -->
-        <path d="M538,118 Q604,76 654,118" fill="none"
+        <!-- Route 3 -> 4 (Umbra-9) -->
+        <path d="M500,118 Q566,76 622,118" fill="none"
+          stroke="${umbraUnlocked ? '#818cf8' : 'rgba(138,151,170,0.2)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
+        <!-- Route 4 -> Home -->
+        <path d="M690,118 Q752,158 804,118" fill="none"
           stroke="${mk3Done ? '#2dd4bf' : 'rgba(138,151,170,0.2)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
 
         <!-- Planet 1: Aethel -->
         <g class="map-node clickable" data-planet="aethel">
-          ${aethelActive ? `<circle cx="102" cy="118" r="46" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
-          <circle cx="102" cy="118" r="34" fill="url(#aethelPlanet)" stroke="#a78bfa" stroke-width="1.6"/>
-          <ellipse cx="102" cy="118" rx="48" ry="11" fill="none" stroke="rgba(167,139,250,0.48)" stroke-width="1.8" transform="rotate(-14 102 118)"/>
-          <text x="102" y="178" text-anchor="middle" fill="#e5eaf0" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">1. AETHEL</text>
-          <text x="102" y="194" text-anchor="middle" fill="#a78bfa" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n.t('map_aethel_sub')}</text>
-          ${aethelActive ? `<text x="102" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
+          ${aethelActive ? `<circle cx="92" cy="118" r="44" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
+          <circle cx="92" cy="118" r="32" fill="url(#aethelPlanet)" stroke="#a78bfa" stroke-width="1.6"/>
+          <ellipse cx="92" cy="118" rx="45" ry="10" fill="none" stroke="rgba(167,139,250,0.48)" stroke-width="1.8" transform="rotate(-14 92 118)"/>
+          <text x="92" y="178" text-anchor="middle" fill="#e5eaf0" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">1. AETHEL</text>
+          <text x="92" y="194" text-anchor="middle" fill="#a78bfa" font-size="9" font-family="JetBrains Mono, monospace">${window.I18n.t('map_aethel_sub')}</text>
+          ${aethelActive ? `<text x="92" y="62" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
         <!-- Planet 2: Cryo-Pyre -->
         <g class="map-node ${cryoUnlocked ? 'clickable' : 'locked'}" data-planet="cryopyre">
-          ${cryoActive ? `<circle cx="300" cy="118" r="47" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
-          <circle cx="300" cy="118" r="35" fill="${cryoUnlocked ? 'url(#cryoPyrePlanet)' : '#171d27'}"
+          ${cryoActive ? `<circle cx="278" cy="118" r="44" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
+          <circle cx="278" cy="118" r="33" fill="${cryoUnlocked ? 'url(#cryoPyrePlanet)' : '#171d27'}"
             stroke="${cryoUnlocked ? '#f59e0b' : 'rgba(138,151,170,0.32)'}" stroke-width="1.8"/>
-          ${!cryoUnlocked ? `<text x="300" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>` : ''}
-          <text x="300" y="178" text-anchor="middle" fill="${cryoUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">2. CRYO-PYRE</text>
-          <text x="300" y="194" text-anchor="middle" fill="${cryoUnlocked ? '#2dd4bf' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${cryoUnlocked ? window.I18n.t('map_cryo_sub') : window.I18n.t('map_mk1_req')}</text>
-          ${cryoActive ? `<text x="300" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
+          ${!cryoUnlocked ? `<text x="278" y="122" text-anchor="middle" fill="#8a97aa" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>` : ''}
+          <text x="278" y="178" text-anchor="middle" fill="${cryoUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">2. CRYO-PYRE</text>
+          <text x="278" y="194" text-anchor="middle" fill="${cryoUnlocked ? '#2dd4bf' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${cryoUnlocked ? window.I18n.t('map_cryo_sub') : window.I18n.t('map_mk1_req')}</text>
+          ${cryoActive ? `<text x="278" y="62" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
         <!-- Planet 3: Aegis-7 -->
         <g class="map-node ${aegisUnlocked ? 'clickable' : 'locked'}" data-planet="aegis7">
-          ${aegisActive ? `<circle cx="500" cy="118" r="47" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
-          <circle cx="500" cy="118" r="35" fill="${aegisUnlocked ? 'url(#aegisPlanet)' : '#171d27'}"
+          ${aegisActive ? `<circle cx="466" cy="118" r="44" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
+          <circle cx="466" cy="118" r="33" fill="${aegisUnlocked ? 'url(#aegisPlanet)' : '#171d27'}"
             stroke="${aegisUnlocked ? '#f59e0b' : 'rgba(138,151,170,0.32)'}" stroke-width="1.8"/>
-          ${aegisUnlocked ? `<circle cx="486" cy="108" r="3.2" fill="#ef4444"/><circle cx="514" cy="126" r="3.2" fill="#2dd4bf"/>` : `<text x="500" y="122" text-anchor="middle" fill="#8a97aa" font-size="10" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>`}
-          <text x="500" y="178" text-anchor="middle" fill="${aegisUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">3. AEGIS-7</text>
-          <text x="500" y="194" text-anchor="middle" fill="${aegisUnlocked ? '#f59e0b' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${aegisUnlocked ? window.I18n.t('map_aegis_sub') : window.I18n.t('map_mk2_req')}</text>
-          ${aegisActive ? `<text x="500" y="60" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
+          ${aegisUnlocked ? `<circle cx="454" cy="108" r="3" fill="#ef4444"/><circle cx="478" cy="126" r="3" fill="#2dd4bf"/>` : `<text x="466" y="122" text-anchor="middle" fill="#8a97aa" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>`}
+          <text x="466" y="178" text-anchor="middle" fill="${aegisUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">3. AEGIS-7</text>
+          <text x="466" y="194" text-anchor="middle" fill="${aegisUnlocked ? '#f59e0b' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${aegisUnlocked ? window.I18n.t('map_aegis_sub') : window.I18n.t('map_mk2_req')}</text>
+          ${aegisActive ? `<text x="466" y="62" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
         </g>
 
-        <!-- Homebound Warp Beacon -->
+        <!-- Planet 4: Umbra-9 -->
+        <g class="map-node ${umbraUnlocked ? 'clickable' : 'locked'}" data-planet="umbra9">
+          ${umbraActive ? `<circle cx="656" cy="118" r="44" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="7 4"/>` : ''}
+          <circle cx="656" cy="118" r="33" fill="${umbraUnlocked ? 'url(#umbraPlanet)' : '#171d27'}"
+            stroke="${umbraUnlocked ? '#818cf8' : 'rgba(138,151,170,0.32)'}" stroke-width="1.8"/>
+          ${umbraUnlocked ? `<path d="M632,114 Q656,104 680,114" fill="none" stroke="#2dd4bf" stroke-width="1.4" opacity="0.8"/><path d="M634,126 Q656,134 678,124" fill="none" stroke="#818cf8" stroke-width="1.3" opacity="0.75"/>` : `<text x="656" y="122" text-anchor="middle" fill="#8a97aa" font-size="9.5" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_locked')}</text>`}
+          <text x="656" y="178" text-anchor="middle" fill="${umbraUnlocked ? '#e5eaf0' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">4. UMBRA-9</text>
+          <text x="656" y="194" text-anchor="middle" fill="${umbraUnlocked ? '#818cf8' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${umbraUnlocked ? window.I18n.t('map_umbra_sub') : window.I18n.t('map_mk3_req')}</text>
+          ${umbraActive ? `<text x="656" y="62" text-anchor="middle" fill="#2dd4bf" font-size="9" font-family="JetBrains Mono, monospace" font-weight="700">${window.I18n.t('map_here')}</text>` : ''}
+        </g>
+
+        <!-- Return Home Warp Beacon -->
         <g class="map-node ${mk3Done ? 'clickable' : ''}" data-planet="home">
-          <circle cx="678" cy="118" r="30" fill="url(#homeBeacon)" opacity="${mk3Done ? '0.92' : '0.25'}"/>
-          <polygon points="678,96 686,112 702,118 686,124 678,140 670,124 654,118 670,112"
+          <circle cx="832" cy="118" r="28" fill="url(#homeBeacon)" opacity="${mk3Done ? '0.92' : '0.25'}"/>
+          <polygon points="832,96 840,112 856,118 840,124 832,140 824,124 808,118 824,112"
             fill="${mk3Done ? '#2dd4bf' : '#262f3d'}" stroke="${mk3Done ? '#ccfbf1' : '#5d697a'}" stroke-width="1.5"/>
-          <text x="678" y="178" text-anchor="middle" fill="${mk3Done ? '#2dd4bf' : '#5d697a'}" font-size="12" font-family="Chakra Petch, sans-serif" font-weight="700">${window.I18n.t('map_home')}</text>
-          <text x="678" y="194" text-anchor="middle" fill="${mk3Done ? '#99f6e4' : '#5d697a'}" font-size="9.5" font-family="JetBrains Mono, monospace">${mk3Done ? window.I18n.t('map_home_ready') : window.I18n.t('map_home_req')}</text>
+          <text x="832" y="178" text-anchor="middle" fill="${mk3Done ? '#2dd4bf' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">${window.I18n.t('map_home')}</text>
+          <text x="832" y="194" text-anchor="middle" fill="${mk3Done ? '#99f6e4' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${mk3Done ? window.I18n.t('map_home_ready') : window.I18n.t('map_home_req')}</text>
         </g>
       </svg>
     `;

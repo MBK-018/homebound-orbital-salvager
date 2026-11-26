@@ -137,6 +137,14 @@ window.SalvageGame = (() => {
   let pulseWaves = [];
   let magnetArcs = [];
 
+  // Phase 2: Sonar Module & Umbra-9 Environment state
+  let sonarCooldown = 0;
+  let sonarAutoTimer = 0;
+  let sonarWaves = [];
+  let stormBands = [];
+  let geysers = [];
+  let geyserTimer = 4.2;
+
   // Ambient visual state
   let stars = [];
   let ambientParticles = [];
@@ -183,7 +191,8 @@ window.SalvageGame = (() => {
     repairDuration: 1.0,
     repairRemaining: 0,
     repairSuccess: true,
-    clawOpen: 0.45
+    clawOpen: 0.45,
+    windOffsetX: 0
   };
 
   const qte = {
@@ -237,6 +246,25 @@ window.SalvageGame = (() => {
   function getEquippedDrillLevel(state) {
     if (!state || state.equippedAttachment !== 'drill') return 0;
     return Math.max(0, Math.min(3, Number(state.attachments && state.attachments.drill) || 0));
+  }
+
+  function getEquippedSonarLevel(state) {
+    if (!state || state.equippedAttachment !== 'sonar') return 0;
+    return Math.max(0, Math.min(3, Number(state.attachments && state.attachments.sonar) || 0));
+  }
+
+  function getSonarCfg(state) {
+    const lvl = getEquippedSonarLevel(state);
+    if (lvl <= 0) return null;
+    const def = window.GameData.HOOK_ATTACHMENTS && window.GameData.HOOK_ATTACHMENTS.sonar;
+    return (def && def.levels[lvl - 1]) || null;
+  }
+
+  function isInDarknessZone(y) {
+    if (!planet || !planet.darkness) return false;
+    return phase === 'orbit'
+      ? y < H * (planet.orbitDeepRatio || 0.42)
+      : y > H * (planet.coreDeepRatio || 0.56);
   }
 
   function init(canvasEl, stateGetter, cbs) {
@@ -409,6 +437,13 @@ window.SalvageGame = (() => {
         ap.x *= sx;
         ap.y *= sy;
       }
+      if (planet && planet.storms) {
+        initStormBands();
+      }
+      for (const g of geysers) {
+        g.x *= sx;
+        g.width = Math.round(78 * entityScale);
+      }
       clampEntitiesToSafeBounds();
     }
   }
@@ -476,6 +511,9 @@ window.SalvageGame = (() => {
       } else if (e.code === 'KeyE') {
         if (e.repeat) return;
         triggerMagneticPulse();
+      } else if (e.code === 'KeyF') {
+        if (e.repeat) return;
+        triggerSonar(false);
       }
     });
   }
@@ -566,15 +604,17 @@ window.SalvageGame = (() => {
 
     const bannerText = thermalMemoryTimer > 0
       ? T('cv_thermal_active')
-      : planet.mines
-        ? (phase === 'core' ? T('cv_aegis_core_warn') : T('cv_aegis_orbit_warn'))
-        : (phase === 'core'
-          ? T('cv_core_start', { planet: trUpper(planet.name) })
-          : T('cv_orbit_start', { planet: trUpper(planet.name) }));
+      : planet.darkness
+        ? (phase === 'core' ? T('cv_umbra_core_warn') : T('cv_umbra_orbit_warn'))
+        : planet.mines
+          ? (phase === 'core' ? T('cv_aegis_core_warn') : T('cv_aegis_orbit_warn'))
+          : (phase === 'core'
+            ? T('cv_core_start', { planet: trUpper(planet.name) })
+            : T('cv_orbit_start', { planet: trUpper(planet.name) }));
 
     statusBanner = {
       text: bannerText,
-      color: thermalMemoryTimer > 0 ? '#2dd4bf' : (planet.mines ? '#f59e0b' : (phase === 'core' ? '#f59e0b' : '#2dd4bf')),
+      color: thermalMemoryTimer > 0 ? '#2dd4bf' : (planet.darkness ? '#818cf8' : (planet.mines ? '#f59e0b' : (phase === 'core' ? '#f59e0b' : '#2dd4bf'))),
       timer: 2.8
     };
 
@@ -586,6 +626,7 @@ window.SalvageGame = (() => {
     hook.hazardSlowed = false;
     hook.inHazardZone = false;
     hook.isOverchargedShot = false;
+    hook.windOffsetX = 0;
     hook.repairDuration = 1.0;
     hook.repairRemaining = 0;
     hook.repairSuccess = true;
@@ -603,6 +644,7 @@ window.SalvageGame = (() => {
     spawnInitialItems();
     initialItemCount = items.length;
     spawnAmbientParticles();
+    initUmbraEnvironment(state);
 
     running = true;
     lastTimestamp = performance.now();
@@ -693,6 +735,11 @@ window.SalvageGame = (() => {
       pulse: Math.random() * Math.PI * 2,
       shiningTimer: 0,
       revealPulse: 0,
+      sonarRevealTimer: 0,
+      superheatedTimer: 0,
+      geyserVy: 0,
+      wasSuperheatedCatch: false,
+      lastGeyserUid: 0,
       yieldMultiplier: 1,
       wasShiningCatch: false
     };
@@ -723,6 +770,11 @@ window.SalvageGame = (() => {
       rotSpeed: phase === 'orbit' ? (Math.random() - 0.5) * 1.3 : 0,
       pulse: Math.random() * Math.PI * 2,
       shiningTimer: 0,
+      sonarRevealTimer: 0,
+      superheatedTimer: 0,
+      geyserVy: 0,
+      wasSuperheatedCatch: false,
+      lastGeyserUid: 0,
       yieldMultiplier: 1,
       wasShiningCatch: false
     };
@@ -870,10 +922,10 @@ window.SalvageGame = (() => {
       }
     }
 
-    // 3. Planet 3 (Aegis-7): 6 Unstable Plasma Mines (at least 2 guarding Neutron Alloy front-lines with clean narrow angles!)
+    // 3. Planet 3 (Aegis-7) & Planet 4 (Umbra-9): Unstable Plasma Mines
     if (planet.mines) {
-      const targetMineCount = 6;
-      const neutronItems = items.filter(it => it.matId === 'neutronAlloy');
+      const targetMineCount = planet.darkness ? 5 : 6;
+      const neutronItems = items.filter(it => it.matId === rareMat);
       const mineR = Math.max(11, Math.round(22 * entityScale));
       const mineBlastR = Math.max(78, Math.round(145 * entityScale));
 
@@ -926,7 +978,9 @@ window.SalvageGame = (() => {
               vx: 0,
               radius: mineR,
               blastRadius: mineBlastR,
-              pulse: Math.random() * Math.PI * 2
+              pulse: Math.random() * Math.PI * 2,
+              sonarRevealTimer: 0,
+              sonarMarkedTimer: 0
             });
             guardPlaced++;
             placed = true;
@@ -953,7 +1007,9 @@ window.SalvageGame = (() => {
                 vx: 0,
                 radius: mineR,
                 blastRadius: mineBlastR,
-                pulse: Math.random() * Math.PI * 2
+                pulse: Math.random() * Math.PI * 2,
+                sonarRevealTimer: 0,
+                sonarMarkedTimer: 0
               });
               placed = true;
               break;
@@ -1068,7 +1124,9 @@ window.SalvageGame = (() => {
           vx: el.vx,
           radius: Math.max(11, Math.round(21 * entityScale)),
           blastRadius: Math.max(66, Math.round(120 * entityScale)),
-          pulse: Math.random() * Math.PI * 2
+          pulse: Math.random() * Math.PI * 2,
+          sonarRevealTimer: 0,
+          sonarMarkedTimer: 0
         });
       });
     }
@@ -1102,11 +1160,89 @@ window.SalvageGame = (() => {
     }
   }
 
+  function initStormBands() {
+    stormBands = [];
+    if (!planet || !planet.storms) return;
+    const defs = phase === 'core'
+      ? [
+        { yTop: H * 0.27, yBot: H * 0.39, dir: 1, force: 82 * entityScale },
+        { yTop: H * 0.43, yBot: H * 0.54, dir: -1, force: 82 * entityScale }
+      ]
+      : [
+        { yTop: H * 0.47, yBot: H * 0.59, dir: 1, force: 82 * entityScale },
+        { yTop: H * 0.62, yBot: H * 0.73, dir: -1, force: 82 * entityScale }
+      ];
+
+    const streakCount = effectivePerfMode ? 7 : 15;
+    for (const d of defs) {
+      const streaks = [];
+      for (let i = 0; i < streakCount; i++) {
+        streaks.push({
+          x: Math.random() * W,
+          y: d.yTop + 8 + Math.random() * Math.max(10, (d.yBot - d.yTop) - 16),
+          len: (24 + Math.random() * 44) * entityScale,
+          speed: 190 + Math.random() * 140,
+          alpha: 0.22 + Math.random() * 0.36
+        });
+      }
+      stormBands.push({ ...d, streaks });
+    }
+  }
+
+  function initUmbraEnvironment(state) {
+    sonarWaves = [];
+    geysers = [];
+    geyserTimer = 3.8;
+    initStormBands();
+
+    const sonarLvl = getEquippedSonarLevel(state);
+    if (sonarLvl >= 1) {
+      sonarCooldown = 0.5;
+      sonarAutoTimer = 0.85;
+    } else {
+      sonarCooldown = 0;
+      sonarAutoTimer = 0;
+    }
+  }
+
+  // Modular Hook Attachment: Sonar Module (Auto-Pulse + Manual F / HUD Button)
+  function triggerSonar(isAuto = false) {
+    if (!running || paused || qte.active || zoneCleared) return false;
+    const state = getState ? getState() : null;
+    const cfg = getSonarCfg(state);
+    if (!cfg) return false;
+    if (sonarCooldown > 0) return false;
+
+    sonarCooldown = cfg.cooldown;
+    sonarAutoTimer = cfg.cooldown + 1.4;
+    sonarWaves.push({
+      x: hook.originX,
+      y: hook.originY,
+      r: 16,
+      maxR: cfg.range,
+      speed: 680,
+      revealDuration: cfg.revealDuration,
+      markMines: !!cfg.markMines,
+      level: cfg.level
+    });
+
+    if (window.SoundFX && typeof window.SoundFX.sonarPing === 'function') {
+      window.SoundFX.sonarPing(cfg.level);
+    }
+    if (!isAuto) {
+      triggerHaptic(12);
+      setBanner(T('cv_sonar_ping', { lvl: cfg.level, sec: cfg.revealDuration.toFixed(1) }), '#2dd4bf', 2.0);
+    }
+    if (callbacks.onMissionUpdate) callbacks.onMissionUpdate(getMissionSnapshot());
+    return true;
+  }
+
   function fireHook() {
     if (hook.state !== 'swinging' || qte.active || zoneCleared || paused) return;
     hook.state = 'extending';
     hook.caughtItems = [];
     hook.hazardSlowed = false;
+    hook.windOffsetX = 0;
 
     rigRecoil = 1.0;
     rigRecoilAngle = hook.angle;
@@ -1233,7 +1369,7 @@ window.SalvageGame = (() => {
 
   function getHookTip() {
     return {
-      x: hook.originX + Math.cos(hook.angle) * hook.length,
+      x: hook.originX + Math.cos(hook.angle) * hook.length + (hook.windOffsetX || 0),
       y: hook.originY + Math.sin(hook.angle) * hook.length
     };
   }
@@ -1427,6 +1563,7 @@ window.SalvageGame = (() => {
       hook.hazardSlowed = false;
       hook.inHazardZone = false;
       hook.isOverchargedShot = false;
+      hook.windOffsetX = 0;
       return;
     }
 
@@ -1535,6 +1672,7 @@ window.SalvageGame = (() => {
     hook.hazardSlowed = false;
     hook.inHazardZone = false;
     hook.isOverchargedShot = false;
+    hook.windOffsetX = 0;
     hook.repairDuration = repairDur;
     hook.repairRemaining = repairDur;
     hook.repairSuccess = success && paidInFull;
@@ -1551,6 +1689,7 @@ window.SalvageGame = (() => {
     hook.repairRemaining = 0;
     hook.hazardLevel = 0;
     hook.hazardSlowed = false;
+    hook.windOffsetX = 0;
     spawnParticles(hook.originX, hook.originY, '#4ade80', 10, 95);
     addFloatingText(
       hook.originX,
@@ -1657,6 +1796,112 @@ window.SalvageGame = (() => {
     const twCfg = getTimeWarpCfg(state);
     const orbitSpeedMult = (phase === 'orbit' && timeWarpTimer > 0 && twCfg) ? twCfg.orbitSlowMult : 1.0;
 
+    // Sonar Module: cooldown, periodic auto-pulse & expanding radar wave detection
+    const sonarCfg = getSonarCfg(state);
+    if (sonarCfg) {
+      if (sonarCooldown > 0) sonarCooldown = Math.max(0, sonarCooldown - dt);
+      if (sonarAutoTimer > 0) sonarAutoTimer = Math.max(0, sonarAutoTimer - dt);
+      if (sonarAutoTimer <= 0 && sonarCooldown <= 0) {
+        triggerSonar(true);
+      }
+    }
+    for (let i = sonarWaves.length - 1; i >= 0; i--) {
+      const sw = sonarWaves[i];
+      sw.r += sw.speed * dt;
+      for (const it of items) {
+        const d = Math.hypot(it.x - sw.x, it.y - sw.y);
+        if (d <= sw.r + it.radius && d >= sw.r - 48) {
+          it.sonarRevealTimer = Math.max(it.sonarRevealTimer || 0, sw.revealDuration);
+        }
+      }
+      for (const m of mines) {
+        const d = Math.hypot(m.x - sw.x, m.y - sw.y);
+        if (d <= sw.r + m.radius && d >= sw.r - 48) {
+          m.sonarRevealTimer = Math.max(m.sonarRevealTimer || 0, sw.revealDuration);
+          if (sw.markMines) {
+            m.sonarMarkedTimer = Math.max(m.sonarMarkedTimer || 0, sw.revealDuration);
+          }
+        }
+      }
+      if (sw.r >= sw.maxR) {
+        sonarWaves.splice(i, 1);
+      }
+    }
+
+    // Umbra-9 Storm Bands: animate horizontal wind shear streaks
+    if (planet.storms && stormBands.length > 0) {
+      for (const band of stormBands) {
+        for (const st of band.streaks) {
+          st.x += band.dir * st.speed * dt;
+          if (band.dir > 0 && st.x > W + st.len) st.x = -st.len;
+          if (band.dir < 0 && st.x < -st.len) st.x = W + st.len;
+        }
+      }
+    }
+
+    // Umbra-9 Tidal Geysers (Core stage): warning -> plasma eruption -> launch & superheat ores (+1 bonus)
+    if (planet.geysers && phase === 'core') {
+      geyserTimer -= dt;
+      if (geyserTimer <= 0) {
+        geyserTimer = 6.0 + Math.random() * 1.8;
+        const pad = Math.max(76, W * 0.14);
+        const candidates = items.filter(it => !it.isJunk && it.x >= pad && it.x <= W - pad);
+        let gx;
+        if (candidates.length > 0 && Math.random() < 0.68) {
+          const pick = candidates[Math.floor(Math.random() * candidates.length)];
+          gx = Math.max(pad, Math.min(W - pad, pick.x + (Math.random() - 0.5) * 28));
+        } else {
+          gx = pad + Math.random() * Math.max(40, W - pad * 2);
+        }
+        geysers.push({
+          uid: nextItemUid++,
+          x: gx,
+          width: Math.round(78 * entityScale),
+          state: 'warning',
+          timer: 1.5,
+          maxTimer: 1.5
+        });
+        if (window.SoundFX && typeof window.SoundFX.geyserWarn === 'function') {
+          window.SoundFX.geyserWarn();
+        }
+        addFloatingText(gx, H - 34, T('cv_geyser_warn'), '#fb923c', 13);
+      }
+
+      for (let i = geysers.length - 1; i >= 0; i--) {
+        const g = geysers[i];
+        g.timer -= dt;
+        if (g.state === 'warning' && g.timer <= 0) {
+          g.state = 'erupting';
+          g.timer = 1.6;
+          g.maxTimer = 1.6;
+          if (window.SoundFX && typeof window.SoundFX.geyserErupt === 'function') {
+            window.SoundFX.geyserErupt();
+          }
+          screenShake = Math.max(screenShake, 5.2);
+          spawnParticles(g.x, H - 14, '#fb923c', 14, 210);
+          spawnParticles(g.x, H - 14, '#38bdf8', 8, 190);
+        } else if (g.state === 'erupting') {
+          if (!effectivePerfMode && Math.random() < 0.45) {
+            spawnParticles(g.x + (Math.random() - 0.5) * g.width * 0.6, H - 12, '#fb923c', 1, 160);
+          }
+          for (const it of items) {
+            if (it.isJunk) continue;
+            if (Math.abs(it.x - g.x) <= g.width * 0.62 && it.lastGeyserUid !== g.uid) {
+              it.lastGeyserUid = g.uid;
+              it.geyserVy = -(235 + Math.random() * 80);
+              it.superheatedTimer = 4.0;
+              it.sonarRevealTimer = Math.max(it.sonarRevealTimer || 0, 4.0);
+              spawnParticles(it.x, it.y, '#fb923c', 10, 145);
+              addFloatingText(it.x, it.y - 18, T('cv_superheated_float'), '#fb923c', 14);
+            }
+          }
+          if (g.timer <= 0) {
+            geysers.splice(i, 1);
+          }
+        }
+      }
+    }
+
     if (planet.hazard) {
       for (const ap of ambientParticles) {
         ap.x += ap.vx * dt;
@@ -1673,9 +1918,11 @@ window.SalvageGame = (() => {
       }
     }
 
-    // Move drifting EMP mines in Aegis-7 Orbit (Patlama Kalkanı Sv.1+: -20% EMP mine speed!)
+    // Move drifting EMP mines in Aegis-7 / Umbra-9 Orbit (Patlama Kalkanı Sv.1+: -20% EMP mine speed!)
     const empShieldSlow = (state.upgrades.blastShield || 0) >= 1 ? 0.80 : 1.0;
     for (const m of mines) {
+      if (m.sonarRevealTimer > 0) m.sonarRevealTimer = Math.max(0, m.sonarRevealTimer - dt);
+      if (m.sonarMarkedTimer > 0) m.sonarMarkedTimer = Math.max(0, m.sonarMarkedTimer - dt);
       if (m.type === 'emp') {
         m.x += m.vx * orbitSpeedMult * empShieldSlow * dt;
         if (m.vx > 0 && m.x > W + 45) m.x = -45;
@@ -1702,6 +1949,22 @@ window.SalvageGame = (() => {
       }
       if (it.revealPulse > 0) {
         it.revealPulse = Math.max(0, it.revealPulse - dt);
+      }
+      if (it.sonarRevealTimer > 0) {
+        it.sonarRevealTimer = Math.max(0, it.sonarRevealTimer - dt);
+      }
+      if (it.superheatedTimer > 0) {
+        it.superheatedTimer = Math.max(0, it.superheatedTimer - dt);
+      }
+      if (Math.abs(it.geyserVy || 0) > 1) {
+        const minSafeY = hook.originY + Math.round(56 * entityScale);
+        it.y = Math.max(minSafeY, Math.min(H - 36, it.y + it.geyserVy * dt));
+        it.geyserVy *= Math.pow(0.14, dt);
+        if (phase === 'core' && !isWithinHookCone(it.x, it.y)) {
+          const dy = Math.max(55, it.y - hook.originY);
+          const maxDx = Math.tan(CONE_HALF_RAD - 0.06) * dy;
+          it.x = Math.max(hook.originX - maxDx, Math.min(hook.originX + maxDx, it.x));
+        }
       }
       if (phase === 'orbit') {
         it.x += it.vx * orbitSpeedMult * dt;
@@ -1761,6 +2024,18 @@ window.SalvageGame = (() => {
       const overchargeMult = hook.isOverchargedShot ? 1.40 : 1.0;
       hook.length += hook.launchSpeed * viewportSpeedScale * winchMult * overchargeMult * boundaryDragMult * dt;
       hook.clawOpen += (0.82 - hook.clawOpen) * Math.min(1, dt * 16);
+
+      // Umbra-9 Storm Bands: smooth horizontal wind shear drift while hook extends through a band
+      if (planet.storms && stormBands.length > 0) {
+        const tipForWind = getHookTip();
+        for (const band of stormBands) {
+          if (tipForWind.y >= band.yTop && tipForWind.y <= band.yBot) {
+            const maxDrift = 95 * entityScale;
+            hook.windOffsetX = Math.max(-maxDrift, Math.min(maxDrift, hook.windOffsetX + band.dir * band.force * dt));
+            break;
+          }
+        }
+      }
 
       const tip = getHookTip();
       hookTrail.push({ x: tip.x, y: tip.y, life: 1.0, overcharged: hook.isOverchargedShot });
@@ -1890,6 +2165,11 @@ window.SalvageGame = (() => {
               it.wasShiningCatch = true;
               it.shiningTimer = 0;
             }
+            if (it.superheatedTimer > 0) {
+              it.wasSuperheatedCatch = true;
+              it.weight = +(it.weight * 1.25).toFixed(2);
+              it.superheatedTimer = 0;
+            }
             hook.caughtItems.push(it);
             const count = hook.caughtItems.length;
 
@@ -1945,7 +2225,14 @@ window.SalvageGame = (() => {
         retractSpeed *= 0.30;
       }
 
+      const prevCableSpan = Math.max(1, hook.length - hook.baseLength);
       hook.length -= retractSpeed * dt;
+      if (Math.abs(hook.windOffsetX) > 0.05) {
+        const nextCableSpan = Math.max(0, hook.length - hook.baseLength);
+        hook.windOffsetX *= Math.min(nextCableSpan / prevCableSpan, Math.pow(0.18, dt));
+      } else {
+        hook.windOffsetX = 0;
+      }
 
       // Drifting EMP mines in Orbit can also strike the hook while retracting!
       if (planet.mines && phase === 'orbit' && hook.length > hook.baseLength + 20) {
@@ -1988,21 +2275,33 @@ window.SalvageGame = (() => {
             } else if (it.isJunk) {
               junkEnergyTotal += (it.energyReward || 20);
             } else {
-              const qty = it.yieldMultiplier || 1;
+              const qty = (it.yieldMultiplier || 1) + (it.wasSuperheatedCatch ? 1 : 0);
               pendingCollected[it.matId] = (pendingCollected[it.matId] || 0) + qty;
               pendingTotalCollected += qty;
 
-              window.SoundFX.depositMaterial(it.isRare || it.wasShiningCatch, matIndex);
-              spawnParticles(hook.originX, hook.originY, it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'), it.wasShiningCatch ? 20 : (it.isRare ? 16 : 10), 145);
+              window.SoundFX.depositMaterial(it.isRare || it.wasShiningCatch || it.wasSuperheatedCatch, matIndex);
+              spawnParticles(
+                hook.originX,
+                hook.originY,
+                it.wasSuperheatedCatch ? '#fb923c' : (it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80')),
+                (it.wasShiningCatch || it.wasSuperheatedCatch) ? 20 : (it.isRare ? 16 : 10),
+                145
+              );
               const floatY = phase === 'core'
                 ? hook.originY - 22 - matIndex * 22
                 : hook.originY - 34 - matIndex * 22;
+              const depositText = it.wasSuperheatedCatch
+                ? T('cv_superheated_deposit', { qty, mat: label })
+                : (it.wasShiningCatch ? T('cv_shining_deposit', { qty, mat: label }) : `+${qty} ${label}`);
+              const depositColor = it.wasSuperheatedCatch
+                ? '#fb923c'
+                : (it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'));
               addFloatingText(
                 hook.originX + (matIndex - 0.5) * 14,
                 floatY,
-                it.wasShiningCatch ? T('cv_shining_deposit', { qty, mat: label }) : `+${qty} ${label}`,
-                it.wasShiningCatch ? '#fde047' : (it.isRare ? it.color : '#4ade80'),
-                (it.isRare || it.wasShiningCatch) ? 17 : 15
+                depositText,
+                depositColor,
+                (it.isRare || it.wasShiningCatch || it.wasSuperheatedCatch) ? 17 : 15
               );
               if (it.wasShiningCatch && callbacks.onBadgeTrigger) {
                 callbacks.onBadgeTrigger('loot_hunter');
@@ -2047,6 +2346,7 @@ window.SalvageGame = (() => {
         hook.caughtItems = [];
         hook.hazardSlowed = false;
         hook.isOverchargedShot = false;
+        hook.windOffsetX = 0;
         hook.state = 'swinging';
       }
     }
@@ -2121,10 +2421,14 @@ window.SalvageGame = (() => {
       ? state.upgrades.thermalCoating
       : (hazardType === 'melt' ? state.upgrades.heatShield : 0);
 
+    const sonarCfg = getSonarCfg(state);
     return {
       planetId: planet ? planet.id : 'aethel',
       planetName: planet ? planet.name : 'Aethel',
       planetMines: !!(planet && planet.mines),
+      planetDarkness: !!(planet && planet.darkness),
+      planetStorms: !!(planet && planet.storms),
+      planetGeysers: !!(planet && planet.geysers),
       phase,
       paused,
       timeRemaining,
@@ -2138,6 +2442,9 @@ window.SalvageGame = (() => {
       blastShieldArmor,
       equippedAttachment: state.equippedAttachment || null,
       equippedAttachmentLevel: state.equippedAttachment ? ((state.attachments && state.attachments[state.equippedAttachment]) || 0) : 0,
+      sonarLevel: sonarCfg ? sonarCfg.level : 0,
+      sonarCooldown,
+      sonarMaxCooldown: sonarCfg ? sonarCfg.cooldown : 0,
       mineCount: mines.length,
       caughtCount: hook.caughtItems.length,
       capacity,
@@ -2221,9 +2528,20 @@ window.SalvageGame = (() => {
     ctx.scale(worldScale, worldScale);
 
     drawDepthAndHazardOverlays();
+    drawStormBands();
+    drawGeysers();
     drawPulseWavesAndArcs();
-    drawMines();
-    drawFieldItems();
+    if (planet && planet.darkness) {
+      drawMines('hidden');
+      drawFieldItems('hidden');
+      drawDarknessVeil();
+      drawMines('visible');
+      drawFieldItems('visible');
+    } else {
+      drawMines('all');
+      drawFieldItems('all');
+    }
+    drawSonarWaves();
     drawHookAndRig();
     drawParticlesAndTexts();
     drawCanvasBanner();
@@ -2307,6 +2625,20 @@ window.SalvageGame = (() => {
         g.closePath();
         g.fill();
       }
+    } else if (planet.id === 'umbra9') {
+      // Jagged dark obsidian spires under a violet shadow horizon
+      g.fillStyle = isOrbit ? 'rgba(15, 18, 34, 0.72)' : 'rgba(12, 14, 28, 0.82)';
+      g.beginPath();
+      g.moveTo(0, baseY);
+      for (let x = 0; x <= canvasCssW + 48; x += 48) {
+        const wx = (x - offsetX) / s;
+        const spire = (16 + Math.abs(Math.sin(wx * 0.017)) * 28 + Math.cos(wx * 0.043) * 8) * s;
+        g.lineTo(x, baseY - spire);
+      }
+      g.lineTo(canvasCssW, baseY + 12);
+      g.lineTo(0, baseY + 12);
+      g.closePath();
+      g.fill();
     } else {
       g.fillStyle = 'rgba(28, 34, 42, 0.68)';
       const wrecks = [
@@ -2339,8 +2671,8 @@ window.SalvageGame = (() => {
   function renderCoreBackgroundTo(g) {
     const horizonY = offsetY + hook.originY * worldScale;
     const skyGrad = g.createLinearGradient(0, 0, 0, Math.max(1, horizonY));
-    skyGrad.addColorStop(0, '#080a0e');
-    skyGrad.addColorStop(1, planet.id === 'cryopyre' ? '#191214' : (planet.id === 'aegis7' ? '#13171e' : '#12161e'));
+    skyGrad.addColorStop(0, planet.id === 'umbra9' ? '#04050a' : '#080a0e');
+    skyGrad.addColorStop(1, planet.id === 'cryopyre' ? '#191214' : (planet.id === 'umbra9' ? '#0e1124' : (planet.id === 'aegis7' ? '#13171e' : '#12161e')));
     g.fillStyle = skyGrad;
     g.fillRect(0, 0, canvasCssW, Math.max(0, horizonY));
 
@@ -2362,6 +2694,10 @@ window.SalvageGame = (() => {
       crustGrad.addColorStop(0, '#191314');
       crustGrad.addColorStop(0.55, '#241312');
       crustGrad.addColorStop(1, '#32100d');
+    } else if (planet.id === 'umbra9') {
+      crustGrad.addColorStop(0, '#121526');
+      crustGrad.addColorStop(0.55, '#0b0d19');
+      crustGrad.addColorStop(1, '#05060d');
     } else if (planet.id === 'aegis7') {
       crustGrad.addColorStop(0, '#14171d');
       crustGrad.addColorStop(0.55, '#101318');
@@ -2403,7 +2739,9 @@ window.SalvageGame = (() => {
     g.closePath();
     g.fill();
 
-    g.strokeStyle = planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)';
+    g.strokeStyle = planet.id === 'umbra9'
+      ? 'rgba(129, 140, 248, 0.42)'
+      : (planet.id === 'aegis7' ? 'rgba(245, 158, 11, 0.38)' : 'rgba(45, 212, 191, 0.3)');
     g.lineWidth = 1.5;
     g.beginPath();
     g.moveTo(0, horizonY + 4 * worldScale);
@@ -2414,9 +2752,9 @@ window.SalvageGame = (() => {
   function renderOrbitBackgroundTo(g) {
     const horizonY = offsetY + hook.originY * worldScale;
     const spaceGrad = g.createLinearGradient(0, 0, 0, canvasCssH);
-    spaceGrad.addColorStop(0, '#07090d');
-    spaceGrad.addColorStop(0.68, planet.id === 'cryopyre' ? '#0e1a22' : (planet.id === 'aegis7' ? '#11151b' : '#0f131b'));
-    spaceGrad.addColorStop(1, '#191f29');
+    spaceGrad.addColorStop(0, planet.id === 'umbra9' ? '#04050b' : '#07090d');
+    spaceGrad.addColorStop(0.68, planet.id === 'cryopyre' ? '#0e1a22' : (planet.id === 'umbra9' ? '#0c0f22' : (planet.id === 'aegis7' ? '#11151b' : '#0f131b')));
+    spaceGrad.addColorStop(1, planet.id === 'umbra9' ? '#15192d' : '#191f29');
     g.fillStyle = spaceGrad;
     g.fillRect(0, 0, canvasCssW, canvasCssH);
 
@@ -2492,9 +2830,11 @@ window.SalvageGame = (() => {
       ctx.fillStyle = rareMat.color;
       ctx.font = '700 10.5px "JetBrains Mono", monospace';
       ctx.fillText(
-        phase === 'orbit'
-          ? T('cv_layer_orbit', { mat: trUpper(rareName) })
-          : T('cv_layer_core', { mat: trUpper(rareName) }),
+        planet.darkness
+          ? T('cv_border_darkness')
+          : (phase === 'orbit'
+            ? T('cv_layer_orbit', { mat: trUpper(rareName) })
+            : T('cv_layer_core', { mat: trUpper(rareName) })),
         16,
         phase === 'orbit' ? lineY - 8 : lineY + 15
       );
@@ -2579,13 +2919,182 @@ window.SalvageGame = (() => {
     }
   }
 
-  function drawMines() {
+  function drawStormBands() {
+    if (!planet || !planet.storms || stormBands.length === 0) return;
+    const s = worldScale || 1;
+    const visLeft = -offsetX / s;
+    const visW = W + (offsetX * 2) / s;
+
+    ctx.save();
+    for (const band of stormBands) {
+      const bandH = band.yBot - band.yTop;
+      // Subtle translucent wind corridor tint
+      ctx.fillStyle = band.dir > 0
+        ? 'rgba(99, 102, 241, 0.085)'
+        : 'rgba(45, 212, 191, 0.075)';
+      ctx.fillRect(visLeft, band.yTop, visW, bandH);
+
+      // Dashed upper/lower boundary edges
+      ctx.strokeStyle = band.dir > 0 ? 'rgba(129, 140, 248, 0.24)' : 'rgba(45, 212, 191, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([7, 9]);
+      ctx.beginPath();
+      ctx.moveTo(visLeft, band.yTop);
+      ctx.lineTo(visLeft + visW, band.yTop);
+      ctx.moveTo(visLeft, band.yBot);
+      ctx.lineTo(visLeft + visW, band.yBot);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Flowing directional wind streaks
+      ctx.lineCap = 'round';
+      for (const st of band.streaks) {
+        ctx.strokeStyle = band.dir > 0
+          ? `rgba(165, 180, 252, ${st.alpha.toFixed(2)})`
+          : `rgba(153, 246, 228, ${st.alpha.toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(st.x, st.y);
+        ctx.lineTo(st.x - band.dir * st.len, st.y);
+        ctx.stroke();
+      }
+
+      // Compact directional wind chevron tag on left margin
+      const arrow = band.dir > 0 ? '>>>' : '<<<';
+      ctx.fillStyle = band.dir > 0 ? 'rgba(165, 180, 252, 0.72)' : 'rgba(94, 234, 212, 0.72)';
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.fillText(`${arrow} ${T('cv_storm_band')}`, 14, band.yTop + 13);
+    }
+    ctx.restore();
+  }
+
+  function drawGeysers() {
+    if (!planet || !planet.geysers || geysers.length === 0) return;
+    const topY = hook.originY + Math.round(44 * entityScale);
+
+    ctx.save();
+    for (const g of geysers) {
+      const halfW = g.width * 0.5;
+      if (g.state === 'warning') {
+        const pulse = 0.45 + 0.55 * Math.sin(elapsed * 18);
+        // Floor warning glow & dashed vertical preview corridor
+        const warnGrad = ctx.createLinearGradient(0, H - 120, 0, H);
+        warnGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
+        warnGrad.addColorStop(1, `rgba(251, 146, 60, ${(0.34 + pulse * 0.25).toFixed(2)})`);
+        ctx.fillStyle = warnGrad;
+        ctx.fillRect(g.x - halfW, H - 120, g.width, 120);
+
+        ctx.strokeStyle = `rgba(251, 146, 60, ${(0.45 + pulse * 0.4).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(g.x - halfW * 0.8, H);
+        ctx.lineTo(g.x - halfW * 0.8, topY + 60);
+        ctx.moveTo(g.x + halfW * 0.8, H);
+        ctx.lineTo(g.x + halfW * 0.8, topY + 60);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing vent crack on the floor
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(g.x - halfW * 0.75, H - 6, g.width * 0.75, 6);
+      } else {
+        const fade = Math.min(1, g.timer / 0.35);
+        // Full vertical plasma/gas geyser eruption column
+        const colGrad = ctx.createLinearGradient(g.x - halfW, 0, g.x + halfW, 0);
+        colGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
+        colGrad.addColorStop(0.25, `rgba(251, 146, 60, ${(0.32 * fade).toFixed(2)})`);
+        colGrad.addColorStop(0.5, `rgba(254, 240, 138, ${(0.56 * fade).toFixed(2)})`);
+        colGrad.addColorStop(0.75, `rgba(56, 189, 248, ${(0.30 * fade).toFixed(2)})`);
+        colGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(g.x - halfW, topY, g.width, H - topY);
+
+        // Rising inner jet core lines
+        ctx.strokeStyle = `rgba(254, 243, 199, ${(0.72 * fade).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        const offset = (elapsed * 320) % 44;
+        for (let y = H - offset; y > topY; y -= 44) {
+          ctx.beginPath();
+          ctx.moveTo(g.x, y);
+          ctx.lineTo(g.x, Math.max(topY, y - 22));
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawDarknessVeil() {
+    if (!planet || !planet.darkness) return;
+    const s = worldScale || 1;
+    const visLeft = -offsetX / s;
+    const visW = W + (offsetX * 2) / s;
+    const visTop = -offsetY / s;
+    const visBottom = H + offsetY / s;
+    const veilAlpha = effectivePerfMode ? 0.80 : 0.85;
+
+    ctx.save();
+    if (phase === 'core') {
+      const lineY = H * (planet.coreDeepRatio || 0.56);
+      const grad = ctx.createLinearGradient(0, lineY - 26, 0, lineY + 46);
+      grad.addColorStop(0, 'rgba(4, 6, 14, 0)');
+      grad.addColorStop(1, `rgba(4, 6, 14, ${veilAlpha})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(visLeft, lineY - 26, visW, 72);
+      ctx.fillStyle = `rgba(4, 6, 14, ${veilAlpha})`;
+      ctx.fillRect(visLeft, lineY + 46, visW, Math.max(0, visBottom - (lineY + 46)));
+    } else {
+      const lineY = H * (planet.orbitDeepRatio || 0.42);
+      const grad = ctx.createLinearGradient(0, lineY - 46, 0, lineY + 26);
+      grad.addColorStop(0, `rgba(4, 6, 14, ${veilAlpha})`);
+      grad.addColorStop(1, 'rgba(4, 6, 14, 0)');
+      ctx.fillStyle = `rgba(4, 6, 14, ${veilAlpha})`;
+      ctx.fillRect(visLeft, visTop, visW, Math.max(0, (lineY - 46) - visTop));
+      ctx.fillStyle = grad;
+      ctx.fillRect(visLeft, lineY - 46, visW, 72);
+    }
+    ctx.restore();
+  }
+
+  function drawSonarWaves() {
+    if (sonarWaves.length === 0) return;
+    ctx.save();
+    for (const sw of sonarWaves) {
+      const progress = Math.min(1, sw.r / Math.max(1, sw.maxR));
+      const alpha = Math.max(0, 1 - progress);
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!effectivePerfMode && sw.r > 24) {
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.strokeStyle = '#67e8f9';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.r - 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMines(passMode = 'all') {
     if (!mines.length) return;
 
     for (const m of mines) {
+      const inDark = isInDarknessZone(m.y);
+      const isRevealed = (m.sonarRevealTimer || 0) > 0 || (m.sonarMarkedTimer || 0) > 0;
+      if (passMode === 'hidden' && (!inDark || isRevealed)) continue;
+      if (passMode === 'visible' && inDark && !isRevealed) continue;
+
       const blink = 0.5 + 0.5 * Math.sin(elapsed * 7.2 + m.pulse);
       const isPlasma = m.type === 'plasma';
       ctx.save();
+      if (passMode === 'hidden') ctx.globalAlpha = 0.14;
       ctx.translate(m.x, m.y);
 
       // Compact, accurate real-contact warning frame (no giant confusing blast-radius circle!)
@@ -2664,6 +3173,39 @@ window.SalvageGame = (() => {
       ctx.beginPath();
       ctx.arc(0, 0, m.radius * 0.28, 0, Math.PI * 2);
       ctx.fill();
+
+      // Sonar Lv.3 Red Tactical Mine Targeting Brackets & Label
+      if ((m.sonarMarkedTimer || 0) > 0 && passMode !== 'hidden') {
+        const boxR = contactR + 7;
+        const corner = 9;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.4;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          ctx.beginPath();
+          ctx.moveTo(sx * boxR, sy * (boxR - corner));
+          ctx.lineTo(sx * boxR, sy * boxR);
+          ctx.lineTo(sx * (boxR - corner), sy * boxR);
+          ctx.stroke();
+        }
+        ctx.font = '800 9.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        const tag = T('cv_mine_marked');
+        const tw = Math.max(38, Math.ceil(ctx.measureText(tag).width) + 10);
+        ctx.fillStyle = 'rgba(28, 8, 12, 0.92)';
+        ctx.fillRect(-tw / 2, -boxR - 17, tw, 14);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(-tw / 2, -boxR - 17, tw, 14);
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText(tag, 0, -boxR - 7);
+      } else if ((m.sonarRevealTimer || 0) > 0 && passMode !== 'hidden') {
+        // Sonar Lv.1-2 cyan radar ping outline
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, contactR + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       ctx.restore();
     }
@@ -3193,13 +3735,89 @@ window.SalvageGame = (() => {
       ctx.arc(-r * 0.06, -r * 0.04, r * 0.14, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    } else if (item.shape === 'umbra') {
+      // Umbra Alloy: Dark faceted obsidian-indigo diamond ingot with glowing violet veins
+      const pulse = 0.75 + 0.25 * Math.sin(elapsed * 4.5 + (item.pulse || 0));
+      const grad = ctx.createLinearGradient(-r, -r, r, r);
+      grad.addColorStop(0, '#312e81');
+      grad.addColorStop(0.5, '#1e1b4b');
+      grad.addColorStop(1, '#090b18');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.08);
+      ctx.lineTo(r * 0.88, -r * 0.15);
+      ctx.lineTo(r * 0.54, r * 0.96);
+      ctx.lineTo(-r * 0.54, r * 0.96);
+      ctx.lineTo(-r * 0.88, -r * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(165, 180, 252, ${(0.85 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.86);
+      ctx.lineTo(0, r * 0.72);
+      ctx.moveTo(-r * 0.56, -r * 0.08);
+      ctx.lineTo(r * 0.56, -r * 0.08);
+      ctx.stroke();
+
+      ctx.fillStyle = '#c7d2fe';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.08, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.shape === 'plasmaCell') {
+      // Plasma Core: Emerald-cyan dual-ring plasma containment cell
+      const pGlow = 0.76 + 0.24 * Math.sin(elapsed * 5.0 + (item.pulse || 0));
+      const w = r * 1.85;
+      const h = r * 1.12;
+
+      const cellGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+      cellGrad.addColorStop(0, '#a7f3d0');
+      cellGrad.addColorStop(0.5, '#10b981');
+      cellGrad.addColorStop(1, '#064e3b');
+      ctx.fillStyle = cellGrad;
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-w * 0.34, -h * 0.44, w * 0.68, h * 0.88);
+      ctx.strokeRect(-w * 0.34, -h * 0.44, w * 0.68, h * 0.88);
+
+      // Dark metallic end-caps
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-w * 0.52, -h * 0.54, w * 0.2, h * 1.08);
+      ctx.strokeRect(-w * 0.52, -h * 0.54, w * 0.2, h * 1.08);
+      ctx.fillRect(w * 0.32, -h * 0.54, w * 0.2, h * 1.08);
+      ctx.strokeRect(w * 0.32, -h * 0.54, w * 0.2, h * 1.08);
+
+      // Glowing plasma pulse core
+      ctx.fillStyle = `rgba(236, 253, 245, ${pGlow.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
   }
 
-  function drawFieldItems() {
+  function drawFieldItems(passMode = 'all') {
     for (const it of items) {
+      const inDark = isInDarknessZone(it.y);
+      const isIlluminated = (it.sonarRevealTimer || 0) > 0 || (it.superheatedTimer || 0) > 0 || (it.shiningTimer || 0) > 0;
+      if (passMode === 'hidden' && (!inDark || isIlluminated)) continue;
+      if (passMode === 'visible' && inDark && !isIlluminated) continue;
+
+      if (passMode === 'hidden') {
+        ctx.save();
+        ctx.globalAlpha = 0.14;
+        drawMaterialIcon(it.x, it.y, it, 1);
+        ctx.restore();
+        continue;
+      }
+
       if (it.shiningTimer > 0) {
         const pulse = 0.85 + 0.2 * Math.sin(elapsed * 10);
         ctx.save();
@@ -3225,7 +3843,61 @@ window.SalvageGame = (() => {
         ctx.restore();
       }
 
+      // Superheated Ore (launched by Umbra-9 Tidal Geyser: +1 bonus, amber glow)
+      if ((it.superheatedTimer || 0) > 0) {
+        const pulse = 0.9 + 0.14 * Math.sin(elapsed * 12);
+        ctx.save();
+        ctx.translate(it.x, it.y);
+        if (!effectivePerfMode) {
+          const hotAura = ctx.createRadialGradient(0, 0, it.radius * 0.25, 0, 0, it.radius * 2.15 * pulse);
+          hotAura.addColorStop(0, 'rgba(251, 146, 60, 0.65)');
+          hotAura.addColorStop(0.6, 'rgba(234, 88, 12, 0.26)');
+          hotAura.addColorStop(1, 'rgba(234, 88, 12, 0)');
+          ctx.fillStyle = hotAura;
+          ctx.beginPath();
+          ctx.arc(0, 0, it.radius * 2.15 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, it.radius * 1.32 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       drawMaterialIcon(it.x, it.y, it, 1);
+
+      // Sonar revealed highlight ring in darkness
+      if ((it.sonarRevealTimer || 0) > 0 && inDark) {
+        const sAlpha = Math.min(1, it.sonarRevealTimer * 0.8);
+        ctx.save();
+        ctx.globalAlpha = sAlpha * 0.85;
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, it.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      if ((it.superheatedTimer || 0) > 0 && !(it.shiningTimer > 0)) {
+        ctx.save();
+        ctx.font = '800 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(28, 12, 6, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(it.x - 28, it.y - it.radius - 20, 56, 15, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = '#fed7aa';
+        ctx.fillText(`+1 ${it.superheatedTimer.toFixed(1)}s`, it.x, it.y - it.radius - 9);
+        ctx.restore();
+      }
 
       if (it.revealPulse > 0) {
         ctx.save();
@@ -3255,7 +3927,7 @@ window.SalvageGame = (() => {
       }
     }
 
-    if (cargoDrone) {
+    if (cargoDrone && passMode !== 'hidden') {
       if (!effectivePerfMode) {
         ctx.save();
         const pulse = 0.9 + 0.15 * Math.sin(elapsed * 12);
@@ -3347,30 +4019,37 @@ window.SalvageGame = (() => {
       }
       const startX = hook.originX + recoilX * 0.5;
       const startY = hook.originY + recoilY * 0.5;
+      const hasWindBend = Math.abs(hook.windOffsetX || 0) > 1.0;
+      const ctrlX = (startX + tip.x) * 0.5 - (hook.windOffsetX || 0) * 0.38;
+      const ctrlY = (startY + tip.y) * 0.5;
+
+      function traceCablePath() {
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        if (hasWindBend) {
+          ctx.quadraticCurveTo(ctrlX, ctrlY, tip.x, tip.y);
+        } else {
+          ctx.lineTo(tip.x, tip.y);
+        }
+      }
 
       // Dark outer steel sleeve
       ctx.strokeStyle = '#18202c';
       ctx.lineWidth = hook.caughtItems.length > 0 ? 5.2 : 4.2;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(tip.x, tip.y);
+      traceCablePath();
       ctx.stroke();
 
       // Core tensioned steel wire
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = hook.caughtItems.length > 0 ? 2.8 : 2.1;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(tip.x, tip.y);
+      traceCablePath();
       ctx.stroke();
 
       // Fine segmented braided steel sheen
       ctx.strokeStyle = cableAccent;
       ctx.lineWidth = 1.4;
       ctx.setLineDash([5, 6]);
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(tip.x, tip.y);
+      traceCablePath();
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -3593,6 +4272,18 @@ window.SalvageGame = (() => {
     ctx.beginPath();
     ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Equipped Sonar Module emitter arcs on turret base
+    if (getEquippedSonarLevel(state) >= 1) {
+      const sweep = 0.55 + 0.45 * Math.sin(elapsed * 5.2);
+      ctx.strokeStyle = `rgba(45, 212, 191, ${sweep.toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      const arcStart = phase === 'orbit' ? -Math.PI * 0.82 : Math.PI * 0.18;
+      const arcEnd = phase === 'orbit' ? -Math.PI * 0.18 : Math.PI * 0.82;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23, arcStart, arcEnd);
+      ctx.stroke();
+    }
     ctx.restore();
 
     if (hook.state === 'repairing') {
@@ -3753,6 +4444,7 @@ window.SalvageGame = (() => {
     resolveQTE,
     triggerTimeWarp,
     triggerMagneticPulse,
+    triggerSonar,
     applyGraphicsSettings,
     clientToWorld,
     getWorldMetrics: () => ({

@@ -134,6 +134,36 @@ window.TerminalCutscenes = (() => {
             text: 'Sinyal alındı. Eve hoş geldiniz.'
           }
         ]
+      },
+      umbra9_arrival: {
+        id: 'umbra9_arrival',
+        header: 'DERİN SEKTÖR UYARISI // UMBRA-9 GÖLGE FIRTINASI',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Optik sensörlerimiz Umbra-9\'un derin karanlık katmanında tamamen körleşti efendim. Şu an kelimenin tam anlamıyla karanlığa kanca sallıyoruz.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Fırtına kuşakları ve dipten yükselen şu gaz sütunları da cabası.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Doğru tespit: yatay fırtınalar kabloyu saptırır, gelgit gayzerleri ise madenleri aşırı ısıtıp fırlatır. Hangar\'dan bir Sonar Modülü takmanızı şiddetle tavsiye ediyorum.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PİLOT',
+            text: 'Anlaşıldı Arthur. Karanlığı aydınlatıp şu nadir cevherleri toplayalım.'
+          }
+        ]
       }
     },
 
@@ -267,6 +297,36 @@ window.TerminalCutscenes = (() => {
             speaker: 'base',
             name: 'HOME BASE COMMS',
             text: 'Signal received. Welcome home.'
+          }
+        ]
+      },
+      umbra9_arrival: {
+        id: 'umbra9_arrival',
+        header: 'DEEP SECTOR ALERT // UMBRA-9 SHADOW STORM',
+        steps: [
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: "Our optical sensors are completely blind inside Umbra-9's deep shadow layer, sir. We are quite literally swinging a claw in the dark."
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: 'Not to mention the crosswind shear bands and those plasma geysers erupting from below.'
+          },
+          {
+            type: 'line',
+            speaker: 'arthur',
+            name: 'A.R.T.H.U.R.',
+            text: 'Precisely: storm bands bend the cable mid-flight, while tidal geysers superheat and launch ore upward. I strongly recommend equipping a Sonar Module from the Hangar.'
+          },
+          {
+            type: 'line',
+            speaker: 'pilot',
+            name: 'PILOT',
+            text: "Copy that, Arthur. Let's light up the dark and claim those alloys."
           }
         ]
       }
