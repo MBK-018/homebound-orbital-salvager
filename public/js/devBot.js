@@ -144,7 +144,9 @@
     const mpLvl = profile === 'TACTICAL' ? (state.abilities.magneticPulse || 0) : 0;
     const mpCfg = mpLvl >= 1 ? GD.ABILITIES.magneticPulse.levels[mpLvl - 1] : null;
     const capacity = state.upgrades.multiGrab || 1;
-    const winchMult = (GD.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1 }).speedMult;
+    const winchCfg = GD.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1, weightFactor: 1.0 };
+    const winchMult = winchCfg.speedMult || 1;
+    const weightFactor = winchCfg.weightFactor ?? 1.0;
     const shieldLvl = state.upgrades.blastShield || 0;
     const viewportSpeedScale = H / 640;
 
@@ -399,6 +401,7 @@
       isOverchargedShot: false,
       windOffsetX: 0,
       windOffsetY: 0,
+      magneticBoostMult: 1.0,
       repairRem: 0
     };
 
@@ -621,7 +624,9 @@
     // Main headless fixed-timestep simulation loop (dt = 1/60s)
     while (timeRem > 0) {
       const dt = DT;
-      timeRem -= dt;
+      const timerSlowMult = (timeWarpTimer > 0 && twCfg && twCfg.timerSlowMult) ? twCfg.timerSlowMult : 1.0;
+      const qHookBoost = (timeWarpTimer > 0 && twCfg && twCfg.hookBoostMult) ? twCfg.hookBoostMult : 1.0;
+      timeRem -= dt * timerSlowMult;
       missionElapsed += dt;
       energy = Math.min(MAX_ENERGY, energy + ENERGY_REGEN_PER_SEC * dt);
       if (timeWarpTimer > 0) timeWarpTimer = Math.max(0, timeWarpTimer - dt);
@@ -810,8 +815,8 @@
         else if (hook.angle <= minAngle) { hook.angle = minAngle; hook.swingDir = 1; }
 
         const aim = pickBotAim();
-        // TACTICAL uses Q (Time Warp) when energy allows & valuable target or Orbit fast lanes active
-        if (profile === 'TACTICAL' && twCfg && timeWarpTimer <= 0 && energy >= twCfg.energyCost && (aim.highValue || phase === 'orbit')) {
+        // TACTICAL uses Q (Time Warp) proactively whenever energy allows to earn free timer seconds & hook speed!
+        if (profile === 'TACTICAL' && twCfg && timeWarpTimer <= 0 && energy >= twCfg.energyCost) {
           energy -= twCfg.energyCost;
           timeWarpTimer = twCfg.duration;
           qUsed++;
@@ -833,6 +838,7 @@
             hook.hazardSlowed = false;
             hook.windOffsetX = 0;
             hook.windOffsetY = 0;
+            hook.magneticBoostMult = 1.0;
             eFiredThisShot = false;
             chosenTargetUid = null;
             if (overchargedShots > 0) {
@@ -845,7 +851,7 @@
         }
       } else if (hook.state === 'extending') {
         const ocMult = hook.isOverchargedShot ? 1.40 : 1.0;
-        hook.length += 520 * viewportSpeedScale * winchMult * ocMult * boundaryDrag * dt;
+        hook.length += 520 * viewportSpeedScale * winchMult * ocMult * qHookBoost * boundaryDrag * dt;
         if (storm.active) {
           let nx = hook.windOffsetX + storm.dx * storm.force * dt;
           let ny = hook.windOffsetY + storm.dy * storm.force * dt;
@@ -858,26 +864,58 @@
         const tip = getTip();
 
         // TACTICAL uses E (Magnetic Pulse) mid-flight when valuable metallic targets are near tip!
-        if (profile === 'TACTICAL' && mpCfg && !eFiredThisShot && energy >= mpCfg.energyCost && hook.caughtItems.length < capacity && hook.length > 140) {
+        if (profile === 'TACTICAL' && mpCfg && !eFiredThisShot && energy >= mpCfg.energyCost && hook.caughtItems.length < capacity && hook.length > 125) {
           let nearbyMetals = 0;
           for (const it of items) {
-            if (!it.metal || it.isJunk) continue;
+            if (!it.metal || it.isJunk || it.isGeode) continue;
             const d = Math.hypot(tip.x - it.x, tip.y - it.y);
-            if (d > 24 && d <= mpCfg.radius) nearbyMetals++;
+            if (d <= mpCfg.radius) nearbyMetals++;
           }
           if (nearbyMetals >= 1) {
             energy -= mpCfg.energyCost;
             eUsed++;
             eFiredThisShot = true;
+            hook.magneticBoostMult = Math.max(hook.magneticBoostMult || 1.0, mpCfg.retractBoost || 1.15);
+
+            // Lv.2-3 auto-snatch 1 nearby valuable metal if claw has free capacity
+            if ((mpCfg.autoSnatchExtra || 0) > 0 && hook.caughtItems.length < capacity) {
+              let bestIdx = -1;
+              let bestSc = -Infinity;
+              const snatchR = mpCfg.radius * 0.58;
+              for (let idx = 0; idx < items.length; idx++) {
+                const it = items[idx];
+                if (!it.metal || it.isGeode) continue;
+                const d = Math.hypot(tip.x - it.x, tip.y - it.y);
+                if (d <= snatchR) {
+                  const sc = (it.isJunk ? 5 : (it.isRare ? 95 : 55)) - d * 0.12;
+                  if (sc > bestSc) { bestSc = sc; bestIdx = idx; }
+                }
+              }
+              if (bestIdx >= 0) {
+                const sn = items.splice(bestIdx, 1)[0];
+                if (sn.shiningTimer > 0) { sn.yieldMultiplier = 2; sn.wasShiningCatch = true; sn.shiningTimer = 0; }
+                if (sn.superheatedTimer > 0) { sn.wasSuperheatedCatch = true; sn.weight = +(sn.weight * 1.25).toFixed(2); sn.superheatedTimer = 0; }
+                if (!sn.isJunk && (mpCfg.bonusYieldChance || 0) > 0 && Math.random() < mpCfg.bonusYieldChance) {
+                  sn.yieldMultiplier = (sn.yieldMultiplier || 1) + 1;
+                }
+                hook.caughtItems.push(sn);
+                if (hook.caughtItems.length >= capacity) hook.state = 'retracting';
+              }
+            }
+
             for (const it of items) {
               if (!it.metal) continue;
               const dx = tip.x - it.x;
               const dy = tip.y - it.y;
               const dist = Math.hypot(dx, dy);
               if (dist > 8 && dist <= mpCfg.radius + 18) {
-                const str = mpCfg.pullStrength * (1 - dist / (mpCfg.radius + 90));
+                const str = mpCfg.pullStrength * (1 - dist / (mpCfg.radius + 110));
                 it.magVx += (dx / dist) * str;
                 it.magVy += (dy / dist) * str;
+                if (!it.isJunk && !it.magBonused && (mpCfg.bonusYieldChance || 0) > 0 && Math.random() < mpCfg.bonusYieldChance) {
+                  it.magBonused = true;
+                  it.yieldMultiplier = (it.yieldMultiplier || 1) + 1;
+                }
               }
             }
           }
@@ -903,7 +941,11 @@
           for (let i = items.length - 1; i >= 0; i--) {
             if (hook.caughtItems.length >= capacity) break;
             const it = items[i];
-            if (Math.hypot(tip.x - it.x, tip.y - it.y) <= it.radius + 20) {
+            const inDarkNow = isInDarkness(it.y);
+            const litBySonar = it.sonarRevealTimer > 0 || it.superheatedTimer > 0;
+            const darkAdjust = inDarkNow ? (litBySonar ? 4 : -10) : 0;
+            const effectivePad = Math.max(4, 20 + darkAdjust);
+            if (Math.hypot(tip.x - it.x, tip.y - it.y) <= it.radius + effectivePad) {
               if (it.isGeode) {
                 if (drillLvl <= 0) {
                   hook.length = Math.max(hook.baseLength, hook.length - 8);
@@ -913,10 +955,14 @@
                 items.splice(i, 1);
                 geodesCracked++;
                 const dCfg = GD.HOOK_ATTACHMENTS.drill.levels[drillLvl - 1];
-                const revealedMat = Math.random() < dCfg.rareChance
+                const isRareDrop = Math.random() < dCfg.rareChance;
+                const revealedMat = isRareDrop
                   ? (phase === 'orbit' ? planet.orbitUnique : planet.coreUnique)
                   : (phase === 'orbit' ? 'circuit' : 'titanium');
                 const rev = makeItem(revealedMat, false, it.x, it.y, phase === 'orbit' ? it.vx * 0.65 : 0);
+                if (isRareDrop && dCfg.rareBonusYield > 0) {
+                  rev.yieldMultiplier = 1 + dCfg.rareBonusYield;
+                }
                 if (dCfg.instantGrabChance > 0 && Math.random() < dCfg.instantGrabChance && hook.caughtItems.length < capacity) {
                   hook.caughtItems.push(rev);
                 } else {
@@ -944,10 +990,12 @@
         }
       } else if (hook.state === 'retracting') {
         const totalW = hook.caughtItems.reduce((s, it) => s + it.weight, 0);
-        const multiDrag = hook.caughtItems.length >= 2 ? (hook.caughtItems.length - 1) * 0.16 : 0;
+        const effectiveW = totalW * weightFactor;
+        const multiDrag = hook.caughtItems.length >= 2 ? (hook.caughtItems.length - 1) * 0.14 : 0;
+        const magBoost = hook.magneticBoostMult || 1.0;
         let retSpd = hook.caughtItems.length === 0
-          ? 420 * viewportSpeedScale * 1.18 * winchMult
-          : (420 * viewportSpeedScale * winchMult) / (1 + totalW * 0.58 + multiDrag);
+          ? 420 * viewportSpeedScale * 1.18 * winchMult * qHookBoost
+          : (420 * viewportSpeedScale * winchMult * qHookBoost * magBoost) / (1 + effectiveW * 0.72 + multiDrag);
         retSpd *= boundaryDrag;
         if (hook.hazardSlowed) retSpd *= 0.30;
 
@@ -998,6 +1046,7 @@
           hook.isOverchargedShot = false;
           hook.windOffsetX = 0;
           hook.windOffsetY = 0;
+          hook.magneticBoostMult = 1.0;
           hook.state = 'swinging';
           if (countCollectibles() === 0) break; // Zone cleared early!
         }
@@ -1187,12 +1236,12 @@
       tryBuyAttachment(state, 'drill', onAegis ? 3 : (onCryo ? 2 : 1));
       tryBuyAbility(state, 'timeWarp', onAegis ? 3 : (onCryo ? 2 : 1));
       tryBuyAbility(state, 'magneticPulse', onAegis ? 3 : (onCryo ? 2 : 1));
-      tryBuyAbility(state, 'overchargedQte', 1);
 
       if (onCryo) {
         tryBuyUpgrade(state, 'thermalCoating', 2);
         tryBuyUpgrade(state, 'heatShield', 2);
         tryBuyAbility(state, 'thermalMemory', 1);
+        tryBuyAbility(state, 'overchargedQte', 1);
       }
       if (onAegis) {
         tryBuyUpgrade(state, 'blastShield', 3);

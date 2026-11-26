@@ -906,8 +906,8 @@ window.I18n = (() => {
         name: 'High-Torque Winch',
         levels: [
           { label: 'Level 1 (Standard)', desc: 'Standard launch and retrieval torque.' },
-          { label: 'Level 2 (+28% Torque)', desc: 'Reels heavy minerals and multi-grab loads 28% faster.' },
-          { label: 'Level 3 (+55% Torque)', desc: 'Boosts launch and heavy multi-load retrieval speed by 55%.' }
+          { label: 'Level 2 (+38% Torque / -38% Weight)', desc: 'Cuts heavy ore drag by 38% and boosts retrieval speed by 38%.' },
+          { label: 'Level 3 (+78% Torque / -64% Weight)', desc: 'Cuts ultra-heavy late-game ore drag by 64% and boosts speed by 78%.' }
         ]
       },
       thermalCoating: {
@@ -941,20 +941,20 @@ window.I18n = (() => {
     abilities: {
       timeWarp: {
         name: 'Time Warp',
-        desc: 'Slows orbital debris and Core claw swing speed for pinpoint captures.',
+        desc: 'Slows the mission timer and moving hazards while accelerating your claw for free bonus seconds.',
         levels: [
-          { label: 'Lv.1 (Aethel)', desc: '3.0s // 40 Energy // Orbit 60% & Swing 50% slower.' },
-          { label: 'Lv.2 (Cryo-Pyre)', desc: '4.2s // 34 Energy // Orbit 68% & Swing 58% slower.' },
-          { label: 'Lv.3 (Aegis-7)', desc: '5.5s // 28 Energy // Orbit 75% & Swing 65% slower.' }
+          { label: 'Lv.1 (Aethel)', desc: '4.2s // 24 Energy // Timer 55% slower, claw +18% faster.' },
+          { label: 'Lv.2 (Cryo-Pyre)', desc: '5.8s // 20 Energy // Timer 64% slower, claw +28% faster.' },
+          { label: 'Lv.3 (Aegis-7)', desc: '7.2s // 16 Energy // Timer 72% slower, claw +38% faster.' }
         ]
       },
       magneticPulse: {
         name: 'Magnetic Pulse',
-        desc: 'Emits a magnetic wave mid-air, pulling metallic items and scrap toward the claw (ignores crystals).',
+        desc: 'Pulls metallic salvage from a wide cone, boosts retract speed, auto-snatches 1 extra metal at Lv.2–3, and extracts bonus yield.',
         levels: [
-          { label: 'Lv.1 (Aethel)', desc: '185px radius // 35 Energy // Pulls metallic salvage & scrap.' },
-          { label: 'Lv.2 (Cryo-Pyre)', desc: '260px radius // 30 Energy // Wider, stronger magnetic pull.' },
-          { label: 'Lv.3 (Aegis-7)', desc: '345px radius // 25 Energy // Maximum range & magnetic force.' }
+          { label: 'Lv.1 (Aethel)', desc: '245px radius // 22 Energy // Pulls metals, +18% speed (20% +1 yield).' },
+          { label: 'Lv.2 (Cryo-Pyre)', desc: '330px radius // 18 Energy // +32% speed + auto-snatches 1 metal (45% +1 yield).' },
+          { label: 'Lv.3 (Aegis-7)', desc: '430px radius // 15 Energy // +45% speed + wide auto-snatch (70% +1 yield).' }
         ]
       },
       thermalMemory: {
@@ -970,11 +970,11 @@ window.I18n = (() => {
       drill: {
         name: 'Drill Bit',
         shortName: 'Drill',
-        desc: 'Shatters the hardened crust of Encrusted Asteroids (Geodes) to expose hidden ore inside.',
+        desc: 'Shatters the hardened crust of Encrusted Asteroids (Geodes) and grants +1 bonus yield (2x) on revealed rare ores.',
         levels: [
-          { label: 'Level 1 (Basic Drill)', desc: 'Cracks geodes in 1 strike; yields mostly common ore with a 25% chance for rare planetary ore.' },
-          { label: 'Level 2 (Diamond Tip)', desc: 'Boosts the chance of revealing rare, high-value planetary ore from cracked geodes to 65%.' },
-          { label: 'Level 3 (Plasma Auger)', desc: 'Highest rare ore odds (85%) plus a 25% chance to instantly grab and retract the revealed ore on impact.' }
+          { label: 'Level 1 (Basic Drill)', desc: 'Cracks geodes in 1 strike; 40% chance for 2x (+1 bonus) rare ore, 15% instant grab.' },
+          { label: 'Level 2 (Diamond Tip)', desc: '72% chance for 2x rare planetary ore plus 35% instant auto-capture on crack.' },
+          { label: 'Level 3 (Plasma Auger)', desc: '90% chance for 2x rare ore plus 65% instant capture and retraction on impact.' }
         ]
       },
       sonar: {
@@ -982,9 +982,9 @@ window.I18n = (() => {
         shortName: 'Sonar',
         desc: 'Emits an expanding cyan radar pulse from the rig to reveal hidden ores, geodes, and mines inside darkness (Key: F).',
         levels: [
-          { label: 'Level 1 (Basic Scanner)', desc: 'Medium scan range // 3.5s reveal duration // 7.5s cooldown.' },
-          { label: 'Level 2 (Deep Resonance)', desc: 'Wide scan range // 5.0s reveal duration // 5.2s cooldown.' },
-          { label: 'Level 3 (Full Sector Radar)', desc: 'Full-map scan range // 7.0s reveal duration // Marks mines with crisp red warning brackets.' }
+          { label: 'Level 1 (Basic Scanner)', desc: 'Medium scan range // 4.0s reveal duration // 6.5s cooldown.' },
+          { label: 'Level 2 (Deep Resonance)', desc: 'Wide scan range // 5.5s reveal duration // 4.5s cooldown.' },
+          { label: 'Level 3 (Full Sector Radar)', desc: 'Full-map scan range // 7.5s reveal duration // Marks mines with crisp red warning brackets.' }
         ]
       }
     },

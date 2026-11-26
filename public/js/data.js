@@ -68,7 +68,7 @@ window.GameData = (() => {
       short: 'MA',
       color: '#fb923c',
       glow: '#f97316',
-      weight: 1.75,
+      weight: 2.8,
       radius: 25,
       shape: 'magma',
       phase: 'core',
@@ -82,7 +82,7 @@ window.GameData = (() => {
       short: 'KÇ',
       color: '#38bdf8',
       glow: '#0ea5e9',
-      weight: 1.45,
+      weight: 2.3,
       radius: 24,
       shape: 'cryo',
       phase: 'orbit',
@@ -96,13 +96,13 @@ window.GameData = (() => {
       short: 'NA',
       color: '#facc15',
       glow: '#eab308',
-      weight: 1.95,
+      weight: 4.2,
       radius: 26,
       shape: 'neutron',
       phase: 'core',
       planet: 'aegis7',
       metal: true,
-      desc: '3. Gezegen (Aegis-7) Çekirdek ultra yoğun zırh metali. Plazma mayın tarlasının derinliklerinde bulunur.'
+      desc: '3. Gezegen (Aegis-7) Çekirdek ultra yoğun zırh metali. Yüksek torklu vinç olmadan çekmesi çok ağırdır.'
     },
     quantumCore: {
       id: 'quantumCore',
@@ -110,13 +110,13 @@ window.GameData = (() => {
       short: 'QÇ',
       color: '#2dd4bf',
       glow: '#14b8a6',
-      weight: 1.5,
+      weight: 3.4,
       radius: 25,
       shape: 'quantum',
       phase: 'orbit',
       planet: 'aegis7',
       metal: true,
-      desc: '3. Gezegen (Aegis-7) Yörünge sıçrama teknolojisi. EMP mayınları arasında süzülen Hiper-Sıçrama anahtarı.'
+      desc: '3. Gezegen (Aegis-7) Yörünge sıçrama teknolojisi. EMP mayınları arasında süzülen yoğun çekirdek.'
     },
     umbraAlloy: {
       id: 'umbraAlloy',
@@ -124,13 +124,13 @@ window.GameData = (() => {
       short: 'GA',
       color: '#818cf8',
       glow: '#6366f1',
-      weight: 1.9,
+      weight: 5.2,
       radius: 25,
       shape: 'umbra',
       phase: 'core',
       planet: 'umbra9',
       metal: true,
-      desc: '4. Gezegen (Umbra-9) karanlık çekirdek alaşımı. Gelgit gayzerleri ve gölge katmanında bulunur.'
+      desc: '4. Gezegen (Umbra-9) ultra ağır karanlık çekirdek alaşımı. Gelgit gayzerleri ve gölge katmanında bulunur.'
     },
     plasmaCell: {
       id: 'plasmaCell',
@@ -138,13 +138,13 @@ window.GameData = (() => {
       short: 'PÇ',
       color: '#34d399',
       glow: '#10b981',
-      weight: 1.55,
+      weight: 4.2,
       radius: 24,
       shape: 'plasmaCell',
       phase: 'orbit',
       planet: 'umbra9',
       metal: true,
-      desc: '4. Gezegen (Umbra-9) fırtına kuşağı enerji hücresi. Karanlık yörüngede sürüklenir.'
+      desc: '4. Gezegen (Umbra-9) yoğun fırtına enerji hücresi. Karanlık yörüngede sürüklenir.'
     }
   };
 
@@ -394,13 +394,13 @@ window.GameData = (() => {
           level: 2,
           label: 'Seviye 2 (Kapasite: 2)',
           desc: 'İlk malzemeden sonra aynı hatta ilerleyip 2. malzemeyi de yakalar.',
-          cost: { titanium: 5, aethelCrystal: 2 }
+          cost: { titanium: 3, aethelCrystal: 1 }
         },
         {
           level: 3,
           label: 'Seviye 3 (Kapasite: 3)',
           desc: 'Aynı hat üzerinde peş peşe en fazla 3 malzeme yakalayabilir.',
-          cost: { titanium: 9, aethelCrystal: 2, circuit: 2 }
+          cost: { titanium: 6, aethelCrystal: 1, circuit: 2 }
         }
       ]
     },
@@ -416,21 +416,24 @@ window.GameData = (() => {
           label: 'Seviye 1 (Standart)',
           desc: 'Standart fırlatma ve çekme gücü.',
           speedMult: 1.0,
+          weightFactor: 1.0,
           cost: null
         },
         {
           level: 2,
-          label: 'Seviye 2 (+%28 Tork)',
-          desc: 'Ağır madenleri ve çoklu yükleri %28 daha hızlı çeker.',
-          speedMult: 1.28,
-          cost: { titanium: 8 }
+          label: 'Seviye 2 (+%38 Tork / -%38 Ağırlık)',
+          desc: 'Ağır maden direncini %38 kırar ve çekiş/fırlatma hızını %38 artırır.',
+          speedMult: 1.38,
+          weightFactor: 0.62,
+          cost: { titanium: 5 }
         },
         {
           level: 3,
-          label: 'Seviye 3 (+%55 Tork)',
-          desc: 'Fırlatma ve ağır çoklu yük çekme hızını %55 artırır.',
-          speedMult: 1.55,
-          cost: { titanium: 10, magmaAlloy: 2 }
+          label: 'Seviye 3 (+%78 Tork / -%64 Ağırlık)',
+          desc: 'Ultra ağır geç oyun madenlerinin direncini %64 kırar; çekiş hızını %78 artırır.',
+          speedMult: 1.78,
+          weightFactor: 0.36,
+          cost: { titanium: 7, magmaAlloy: 1 }
         }
       ]
     },
@@ -455,7 +458,7 @@ window.GameData = (() => {
           desc: 'Donma barının dolum hızını %35 yavaşlatır.',
           fillMultiplier: 0.65,
           removesBoundaryDrag: false,
-          cost: { titanium: 5, circuit: 2 }
+          cost: { titanium: 3, circuit: 1 }
         },
         {
           level: 2,
@@ -463,7 +466,7 @@ window.GameData = (() => {
           desc: 'Yörünge donma barının dolum hızını %65 yavaşlatır.',
           fillMultiplier: 0.35,
           removesBoundaryDrag: false,
-          cost: { titanium: 6, magmaAlloy: 2, cryoCore: 2 }
+          cost: { titanium: 4, magmaAlloy: 1, cryoCore: 1 }
         },
         {
           level: 3,
@@ -471,7 +474,7 @@ window.GameData = (() => {
           desc: 'Donma barını %85 yavaşlatır ve sınır hız kaybını kaldırır.',
           fillMultiplier: 0.15,
           removesBoundaryDrag: true,
-          cost: { titanium: 7, magmaAlloy: 3, cryoCore: 3 }
+          cost: { titanium: 5, magmaAlloy: 2, cryoCore: 2 }
         }
       ]
     },
@@ -496,7 +499,7 @@ window.GameData = (() => {
           desc: 'Erime barının dolum hızını %35 yavaşlatır.',
           fillMultiplier: 0.65,
           removesBoundaryDrag: false,
-          cost: { titanium: 5, aethelCrystal: 2 }
+          cost: { titanium: 3, aethelCrystal: 1 }
         },
         {
           level: 2,
@@ -504,7 +507,7 @@ window.GameData = (() => {
           desc: 'Çekirdek erime barının dolum hızını %65 yavaşlatır.',
           fillMultiplier: 0.35,
           removesBoundaryDrag: false,
-          cost: { titanium: 6, magmaAlloy: 3 }
+          cost: { titanium: 4, magmaAlloy: 2 }
         },
         {
           level: 3,
@@ -512,7 +515,7 @@ window.GameData = (() => {
           desc: 'Erime barını %85 yavaşlatır ve magma sınır sürtünmesini kaldırır.',
           fillMultiplier: 0.15,
           removesBoundaryDrag: true,
-          cost: { titanium: 7, magmaAlloy: 4, aethelCrystal: 2 }
+          cost: { titanium: 5, magmaAlloy: 2, aethelCrystal: 1 }
         }
       ]
     },
@@ -533,19 +536,19 @@ window.GameData = (() => {
           level: 1,
           label: 'Seviye 1 (EMP Bastırıcı)',
           desc: 'Yörüngedeki EMP mayınlarının hareket hızını %20 yavaşlatır ve EMP darbesindeki enerji kaybını %50 azaltır.',
-          cost: { titanium: 6, circuit: 2, magmaAlloy: 1 }
+          cost: { titanium: 4, circuit: 2 }
         },
         {
           level: 2,
           label: 'Seviye 2 (Darbe Sönümleyici)',
           desc: 'Seviye 1 etkisine ek olarak Plazma mayınına çarpıldığında kanca kırılmaz (QTE tetiklenmez); yalnızca yük düşer ve kanca kısa bir geri tepmeyle döner.',
-          cost: { titanium: 7, neutronAlloy: 3, magmaAlloy: 2 }
+          cost: { titanium: 5, neutronAlloy: 2, magmaAlloy: 1 }
         },
         {
           level: 3,
           label: 'Seviye 3 (Enerji Zırhı)',
           desc: 'Tur başına 1 kez herhangi bir mayın darbesini (Plazma veya EMP) tamamen emer: kanca kırılmaz, yük düşmez ve enerji gitmez.',
-          cost: { titanium: 8, neutronAlloy: 4, quantumCore: 2 }
+          cost: { titanium: 5, neutronAlloy: 1, quantumCore: 1 }
         }
       ]
     }
@@ -559,40 +562,46 @@ window.GameData = (() => {
       key: 'Q',
       name: 'Zaman Bükücü',
       maxLevel: 3,
-      desc: 'Yörünge enkazlarını ve Çekirdek kanca salınımını yavaşlatarak milimetrik yakalama sağlar.',
+      desc: 'Bölüm süre sayacını ve hareketli engelleri yavaşlatırken kanca çekiş hızını artırarak ekstra zaman kazandırır.',
       levels: [
         {
           level: 1,
           planetRequired: 'aethel',
           label: 'Sv.1 (Aethel)',
-          energyCost: 40,
-          duration: 3.0,
-          orbitSlowMult: 0.40, // %60 slower
-          coreSwingMult: 0.50, // %50 slower
-          desc: '3.0 sn • 40 Enerji • Yörünge %60 / Salınım %50 yavaşlar.',
-          cost: { titanium: 5, circuit: 3 }
+          energyCost: 24,
+          duration: 4.2,
+          timerSlowMult: 0.45, // Timer ticks at 45% speed
+          hookBoostMult: 1.18,
+          orbitSlowMult: 0.40,
+          coreSwingMult: 0.50,
+          desc: '4.2 sn • 24 Enerji • Süre sayacı %55 yavaşlar, kanca %18 hızlanır.',
+          cost: { titanium: 2, circuit: 2 }
         },
         {
           level: 2,
           planetRequired: 'cryopyre',
           label: 'Sv.2 (Cryo-Pyre)',
-          energyCost: 34,
-          duration: 4.2,
-          orbitSlowMult: 0.32, // %68 slower
-          coreSwingMult: 0.42, // %58 slower
-          desc: '4.2 sn • 34 Enerji • Yörünge %68 / Salınım %58 yavaşlar.',
-          cost: { titanium: 5, magmaAlloy: 2, cryoCore: 2 }
+          energyCost: 20,
+          duration: 5.8,
+          timerSlowMult: 0.36, // Timer ticks at 36% speed
+          hookBoostMult: 1.28,
+          orbitSlowMult: 0.30,
+          coreSwingMult: 0.40,
+          desc: '5.8 sn • 20 Enerji • Süre sayacı %64 yavaşlar, kanca %28 hızlanır.',
+          cost: { titanium: 3, cryoCore: 1 }
         },
         {
           level: 3,
           planetRequired: 'aegis7',
           label: 'Sv.3 (Aegis-7)',
-          energyCost: 28,
-          duration: 5.5,
-          orbitSlowMult: 0.25, // %75 slower
-          coreSwingMult: 0.35, // %65 slower
-          desc: '5.5 sn • 28 Enerji • Yörünge %75 / Salınım %65 yavaşlar.',
-          cost: { titanium: 6, neutronAlloy: 2, quantumCore: 2 }
+          energyCost: 16,
+          duration: 7.2,
+          timerSlowMult: 0.28, // Timer ticks at 28% speed
+          hookBoostMult: 1.38,
+          orbitSlowMult: 0.22,
+          coreSwingMult: 0.32,
+          desc: '7.2 sn • 16 Enerji • Süre sayacı %72 yavaşlar, kanca %38 hızlanır.',
+          cost: { titanium: 3, quantumCore: 1 }
         }
       ]
     },
@@ -602,37 +611,46 @@ window.GameData = (() => {
       key: 'E',
       name: 'Manyetik Darbe',
       maxLevel: 3,
-      desc: 'Kanca havadayken manyetik dalga yayar. Yalnızca metalik parça ve enkazları çeker (kristalleri etkilemez).',
+      desc: 'Geniş manyetik alanla yakındaki metalik madenleri kancaya çeker, geri çekişi hızlandırır; Sv.2–3\'te yakındaki 1 metali anında kapar ve ek parça ayıklar.',
       levels: [
         {
           level: 1,
           planetRequired: 'aethel',
           label: 'Sv.1 (Aethel)',
-          energyCost: 35,
-          radius: 185,
-          pullStrength: 230,
-          desc: '185px menzil • 35 Enerji • Metalik parça ve enkazları kancaya çeker.',
-          cost: { titanium: 5, circuit: 3 }
+          energyCost: 22,
+          radius: 245,
+          pullStrength: 360,
+          retractBoost: 1.18,
+          autoSnatchExtra: 0,
+          bonusYieldChance: 0.20,
+          desc: '245px menzil • 22 Enerji • Metali çeker, çekiş +%18 hızlanır (%20 +1 parça).',
+          cost: { titanium: 2, circuit: 2 }
         },
         {
           level: 2,
           planetRequired: 'cryopyre',
           label: 'Sv.2 (Cryo-Pyre)',
-          energyCost: 30,
-          radius: 260,
-          pullStrength: 315,
-          desc: '260px menzil • 30 Enerji • Daha geniş ve güçlü manyetik çekim.',
-          cost: { titanium: 5, magmaAlloy: 2, cryoCore: 2 }
+          energyCost: 18,
+          radius: 330,
+          pullStrength: 480,
+          retractBoost: 1.32,
+          autoSnatchExtra: 1,
+          bonusYieldChance: 0.45,
+          desc: '330px menzil • 18 Enerji • Çekiş +%32 + 1 metali anında kapar (%45 +1 bonus).',
+          cost: { titanium: 3, magmaAlloy: 1 }
         },
         {
           level: 3,
           planetRequired: 'aegis7',
           label: 'Sv.3 (Aegis-7)',
-          energyCost: 25,
-          radius: 345,
-          pullStrength: 420,
-          desc: '345px menzil • 25 Enerji • Maksimum menzilde ultra güçlü manyetik çekim.',
-          cost: { titanium: 6, neutronAlloy: 2, quantumCore: 2 }
+          energyCost: 15,
+          radius: 430,
+          pullStrength: 620,
+          retractBoost: 1.45,
+          autoSnatchExtra: 1,
+          bonusYieldChance: 0.70,
+          desc: '430px menzil • 15 Enerji • Çekiş +%45 + geniş koniden 1 metal kapar (%70 +1 bonus).',
+          cost: { titanium: 3, neutronAlloy: 1 }
         }
       ]
     },
@@ -643,7 +661,7 @@ window.GameData = (() => {
       name: 'Termal Hafıza',
       duration: 10.0,
       desc: 'Aynı gezegen içinde Çekirdek ↔ Yörünge geçişinde ilk 10 sn boyunca çevresel donma/erime barı %50 daha yavaş dolar.',
-      cost: { titanium: 6, magmaAlloy: 1, cryoCore: 1 }
+      cost: { titanium: 3, magmaAlloy: 1 }
     },
     overchargedQte: {
       id: 'overchargedQte',
@@ -653,7 +671,7 @@ window.GameData = (() => {
       charges: 2,
       speedBonus: 0.40,
       desc: 'Kanca kırıldığında yeterli malzemeyle QTE tamiri başarılı olursa, sonraki 2 atışta kanca %40 daha hızlı fırlar.',
-      cost: { titanium: 6, circuit: 4 }
+      cost: { titanium: 3, circuit: 2 }
     }
   };
 
@@ -667,31 +685,34 @@ window.GameData = (() => {
       maxLevel: 3,
       name: 'Kazıcı Uç',
       shortName: 'Kazıcı',
-      desc: 'Kabuklu Göktaşlarının sert dış kabuğunu kırarak içlerindeki gizli cevherleri açığa çıkarır.',
+      desc: 'Kabuklu Göktaşlarının sert dış kabuğunu kırarak içlerindeki gizli cevherleri açığa çıkarır; nadir cevherlere +1 bonus miktar ekler.',
       levels: [
         {
           level: 1,
           label: 'Seviye 1 (Temel Matkap)',
-          rareChance: 0.25,
-          instantGrabChance: 0,
-          desc: 'Kabuklu göktaşını tek vuruşta kırar; çoğunlukla standart cevher, %25 şansla nadir gezegen cevheri çıkarır.',
-          cost: { titanium: 4, circuit: 2 }
+          rareChance: 0.40,
+          rareBonusYield: 1,
+          instantGrabChance: 0.15,
+          desc: 'Kabuklu göktaşını tek vuruşta kırar; %40 şansla 2x (+1 bonus) nadir gezegen cevheri çıkarır.',
+          cost: { titanium: 3, circuit: 1 }
         },
         {
           level: 2,
           label: 'Seviye 2 (Elmas Uç)',
-          rareChance: 0.65,
-          instantGrabChance: 0,
-          desc: 'Kırılan kabuklardan nadir/yüksek değerli gezegen cevheri çıkma ihtimalini %65 seviyesine yükseltir.',
-          cost: { titanium: 6, aethelCrystal: 2, circuit: 3 }
+          rareChance: 0.72,
+          rareBonusYield: 1,
+          instantGrabChance: 0.35,
+          desc: '%72 şansla 2x nadir gezegen cevheri çıkarır ve %35 şansla kırma anında cevheri otomatik yakalar.',
+          cost: { titanium: 4, aethelCrystal: 1, circuit: 2 }
         },
         {
           level: 3,
           label: 'Seviye 3 (Plazma Matkap)',
-          rareChance: 0.85,
-          instantGrabChance: 0.25,
-          desc: '%85 nadir cevher ihtimali sağlar ve kabuğu kırarken %25 şansla içindeki cevheri anında yakalayıp geri çeker.',
-          cost: { titanium: 8, magmaAlloy: 2, aethelCrystal: 2 }
+          rareChance: 0.90,
+          rareBonusYield: 1,
+          instantGrabChance: 0.65,
+          desc: '%90 şansla 2x nadir cevher çıkarır ve %65 şansla kabuğu kırarken cevheri anında yakalayıp geri çeker.',
+          cost: { titanium: 5, magmaAlloy: 1, aethelCrystal: 1 }
         }
       ]
     },
@@ -708,32 +729,32 @@ window.GameData = (() => {
         {
           level: 1,
           label: 'Seviye 1 (Temel Tarayıcı)',
-          range: 490,
-          revealDuration: 3.5,
-          cooldown: 7.5,
+          range: 520,
+          revealDuration: 4.0,
+          cooldown: 6.5,
           markMines: false,
-          desc: 'Orta tarama menzili // 3.5 sn görünürlük // 7.5 sn bekleme süresi.',
-          cost: { titanium: 5, circuit: 4, navChip: 1 }
+          desc: 'Orta tarama menzili // 4.0 sn görünürlük // 6.5 sn bekleme süresi.',
+          cost: { titanium: 3, circuit: 3, navChip: 1 }
         },
         {
           level: 2,
           label: 'Seviye 2 (Derin Rezonans)',
-          range: 840,
-          revealDuration: 5.0,
-          cooldown: 5.2,
+          range: 900,
+          revealDuration: 5.5,
+          cooldown: 4.5,
           markMines: false,
-          desc: 'Geniş tarama menzili // 5.0 sn görünürlük // 5.2 sn bekleme süresi.',
-          cost: { titanium: 7, circuit: 5, cryoCore: 2 }
+          desc: 'Geniş tarama menzili // 5.5 sn görünürlük // 4.5 sn bekleme süresi.',
+          cost: { titanium: 5, circuit: 3, cryoCore: 1 }
         },
         {
           level: 3,
           label: 'Seviye 3 (Tam Sektör Radar)',
           range: 1650,
-          revealDuration: 7.0,
-          cooldown: 3.6,
+          revealDuration: 7.5,
+          cooldown: 3.2,
           markMines: true,
-          desc: 'Tüm oyun alanını tarar // 7.0 sn görünürlük // Mayınları belirgin kırmızı çerçeveyle işaretler.',
-          cost: { titanium: 9, neutronAlloy: 2, quantumCore: 2 }
+          desc: 'Tüm oyun alanını tarar // 7.5 sn görünürlük // Mayınları belirgin kırmızı çerçeveyle işaretler.',
+          cost: { titanium: 6, neutronAlloy: 1, quantumCore: 1 }
         }
       ]
     }
@@ -744,7 +765,7 @@ window.GameData = (() => {
     id: 'dualAttachmentSlot',
     name: 'Çift Kanca Yuvası',
     desc: 'Tek seferlik ağır şasi modifikasyonu: Aynı anda 2 aktif kanca eklentisini (ör. Kazıcı Uç + Sonar Modülü) birlikte kullanmanı sağlar.',
-    cost: { titanium: 10, circuit: 8, neutronAlloy: 3, quantumCore: 3 }
+    cost: { titanium: 5, circuit: 4, neutronAlloy: 1, quantumCore: 1 }
   };
 
   // Refinery Recipes (Guaranteed Net Loss on Synthesis -> Dismantle: 8 Common Cost vs 3-5 Common Yield)

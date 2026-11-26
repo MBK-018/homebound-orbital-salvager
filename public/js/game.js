@@ -234,7 +234,8 @@ window.SalvageGame = (() => {
     repairSuccess: true,
     clawOpen: 0.45,
     windOffsetX: 0,
-    windOffsetY: 0
+    windOffsetY: 0,
+    magneticBoostMult: 1.0
   };
 
   const qte = {
@@ -679,6 +680,7 @@ window.SalvageGame = (() => {
     hook.isOverchargedShot = false;
     hook.windOffsetX = 0;
     hook.windOffsetY = 0;
+    hook.magneticBoostMult = 1.0;
     hook.repairDuration = 1.0;
     hook.repairRemaining = 0;
     hook.repairSuccess = true;
@@ -1316,6 +1318,7 @@ window.SalvageGame = (() => {
     hook.hazardSlowed = false;
     hook.windOffsetX = 0;
     hook.windOffsetY = 0;
+    hook.magneticBoostMult = 1.0;
 
     rigRecoil = 1.0;
     rigRecoilAngle = hook.angle;
@@ -1395,6 +1398,7 @@ window.SalvageGame = (() => {
     const tip = getHookTip();
     window.SoundFX.magneticPulse();
     triggerHaptic(18);
+    hook.magneticBoostMult = Math.max(hook.magneticBoostMult || 1.0, cfg.retractBoost || 1.15);
 
     pulseWaves.push({
       x: tip.x,
@@ -1406,16 +1410,55 @@ window.SalvageGame = (() => {
       maxLife: 0.48
     });
 
-    let pulledCount = 0;
+    // Lv.2-3 Magnetic Pulse: auto-snatch 1 nearby valuable metallic item if claw has free capacity!
+    const capacity = state.upgrades.multiGrab || 1;
+    let snatchedCount = 0;
+    const maxSnatch = cfg.autoSnatchExtra || 0;
+    if (maxSnatch > 0 && hook.caughtItems.length < capacity) {
+      let bestIdx = -1;
+      let bestScore = -Infinity;
+      const snatchR = cfg.radius * 0.58;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (!it.metal || it.isGeode) continue;
+        const d = Math.hypot(tip.x - it.x, tip.y - it.y);
+        if (d <= snatchR) {
+          const sc = (it.isJunk ? 5 : (it.isRare ? 95 : 55)) - d * 0.12;
+          if (sc > bestScore) { bestScore = sc; bestIdx = i; }
+        }
+      }
+      if (bestIdx >= 0) {
+        const snatched = items.splice(bestIdx, 1)[0];
+        if (snatched.shiningTimer > 0) { snatched.yieldMultiplier = 2; snatched.wasShiningCatch = true; snatched.shiningTimer = 0; }
+        if (snatched.superheatedTimer > 0) { snatched.wasSuperheatedCatch = true; snatched.weight = +(snatched.weight * 1.25).toFixed(2); snatched.superheatedTimer = 0; }
+        if (!snatched.isJunk && (cfg.bonusYieldChance || 0) > 0 && Math.random() < cfg.bonusYieldChance) {
+          snatched.yieldMultiplier = (snatched.yieldMultiplier || 1) + 1;
+        }
+        hook.caughtItems.push(snatched);
+        snatchedCount++;
+        magnetArcs.push({ x1: tip.x, y1: tip.y, x2: snatched.x, y2: snatched.y, life: 0.35, maxLife: 0.35 });
+        spawnImpactSparks(snatched.x, snatched.y, '#38bdf8');
+        addFloatingText(snatched.x, snatched.y - 16, `+${snatched.yieldMultiplier || 1} ${itemLabel(snatched)}`, '#38bdf8', 15);
+        if (hook.caughtItems.length >= capacity) {
+          hook.state = 'retracting';
+        }
+      }
+    }
+
+    let pulledCount = snatchedCount;
     for (const it of items) {
       if (!it.metal) continue;
       const dx = tip.x - it.x;
       const dy = tip.y - it.y;
       const dist = Math.hypot(dx, dy);
       if (dist > 8 && dist <= cfg.radius + 18) {
-        const strength = cfg.pullStrength * (1 - dist / (cfg.radius + 90));
+        const strength = cfg.pullStrength * (1 - dist / (cfg.radius + 110));
         it.magVx += (dx / dist) * strength;
         it.magVy += (dy / dist) * strength;
+        if (!it.isJunk && !it.magBonused && (cfg.bonusYieldChance || 0) > 0 && Math.random() < cfg.bonusYieldChance) {
+          it.magBonused = true;
+          it.yieldMultiplier = (it.yieldMultiplier || 1) + 1;
+        }
         pulledCount++;
         magnetArcs.push({
           x1: tip.x,
@@ -1766,6 +1809,7 @@ window.SalvageGame = (() => {
     hook.hazardSlowed = false;
     hook.windOffsetX = 0;
     hook.windOffsetY = 0;
+    hook.magneticBoostMult = 1.0;
     spawnParticles(hook.originX, hook.originY, '#4ade80', 10, 95);
     addFloatingText(
       hook.originX,
@@ -1849,8 +1893,12 @@ window.SalvageGame = (() => {
       return;
     }
 
+    const state = getState();
+    const twCfg = getTimeWarpCfg(state);
+
     if (!timerPaused) {
-      timeRemaining -= dt;
+      const timerSlowMult = (timeWarpTimer > 0 && twCfg && twCfg.timerSlowMult) ? twCfg.timerSlowMult : 1.0;
+      timeRemaining -= dt * timerSlowMult;
       missionElapsed += dt;
       energy = Math.min(MAX_ENERGY, energy + ENERGY_REGEN_PER_SEC * dt);
       if (timeWarpTimer > 0) timeWarpTimer = Math.max(0, timeWarpTimer - dt);
@@ -1868,9 +1916,8 @@ window.SalvageGame = (() => {
       }
     }
 
-    const state = getState();
-    const twCfg = getTimeWarpCfg(state);
     const orbitSpeedMult = (phase === 'orbit' && timeWarpTimer > 0 && twCfg) ? twCfg.orbitSlowMult : 1.0;
+    const qHookBoost = (timeWarpTimer > 0 && twCfg && twCfg.hookBoostMult) ? twCfg.hookBoostMult : 1.0;
 
     // Sonar Module: cooldown, periodic auto-pulse & expanding radar wave detection
     const sonarCfg = getSonarCfg(state);
@@ -2122,8 +2169,9 @@ window.SalvageGame = (() => {
     }
 
     const capacity = state.upgrades.multiGrab || 1;
-    const winchCfg = window.GameData.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1 };
+    const winchCfg = window.GameData.UPGRADES.winchMotor.levels[(state.upgrades.winchMotor || 1) - 1] || { speedMult: 1, weightFactor: 1.0 };
     const winchMult = winchCfg.speedMult || 1;
+    const weightFactor = winchCfg.weightFactor ?? 1.0;
     // Constant speed scale tied strictly to Virtual World H (720) — identical at 50%, 100%, 200% zoom!
     const viewportSpeedScale = H / 640;
 
@@ -2161,7 +2209,7 @@ window.SalvageGame = (() => {
       hook.clawOpen = 0.45 + Math.sin(elapsed * 4) * 0.06;
     } else if (hook.state === 'extending') {
       const overchargeMult = hook.isOverchargedShot ? 1.40 : 1.0;
-      hook.length += hook.launchSpeed * viewportSpeedScale * winchMult * overchargeMult * boundaryDragMult * dt;
+      hook.length += hook.launchSpeed * viewportSpeedScale * winchMult * overchargeMult * qHookBoost * boundaryDragMult * dt;
       hook.clawOpen += (0.82 - hook.clawOpen) * Math.min(1, dt * 16);
 
       // Umbra-9 Global 8-Direction Storm: curves & drifts the extending hook in 2D World Space
@@ -2230,8 +2278,12 @@ window.SalvageGame = (() => {
         for (let i = items.length - 1; i >= 0; i--) {
           if (hook.caughtItems.length >= capacity) break;
           const it = items[i];
+          const inDarkNow = isInDarknessZone(it.y);
+          const litBySonar = (it.sonarRevealTimer || 0) > 0 || (it.superheatedTimer || 0) > 0;
+          const darkAdjust = inDarkNow ? (litBySonar ? 4 : -10) : 0;
+          const effectivePad = Math.max(4, itemHitPad + darkAdjust);
           const dist = Math.hypot(tip.x - it.x, tip.y - it.y);
-          if (dist <= it.radius + itemHitPad) {
+          if (dist <= it.radius + effectivePad) {
             // Encrusted Asteroid (Geode) interaction: requires Drill Bit attachment!
             if (it.isGeode) {
               const drillLvl = getEquippedDrillLevel(state);
@@ -2253,14 +2305,18 @@ window.SalvageGame = (() => {
                 break;
               }
 
-              // Drill Bit equipped: shatter shell & reveal weighted ore!
+              // Drill Bit equipped: shatter shell & reveal weighted ore (+1 bonus yield on rare!)
               items.splice(i, 1);
               const drillDef = window.GameData.HOOK_ATTACHMENTS && window.GameData.HOOK_ATTACHMENTS.drill;
-              const drillCfg = (drillDef && drillDef.levels[Math.min(drillLvl, 3) - 1]) || { rareChance: 0.25, instantGrabChance: 0 };
+              const drillCfg = (drillDef && drillDef.levels[Math.min(drillLvl, 3) - 1]) || { rareChance: 0.40, rareBonusYield: 1, instantGrabChance: 0.15 };
               const commonMatId = phase === 'orbit' ? 'circuit' : 'titanium';
               const rareMatId = phase === 'orbit' ? planet.orbitUnique : planet.coreUnique;
-              const revealedMatId = Math.random() < drillCfg.rareChance ? rareMatId : commonMatId;
+              const isRareDrop = Math.random() < drillCfg.rareChance;
+              const revealedMatId = isRareDrop ? rareMatId : commonMatId;
               const revealed = createFieldItem(revealedMatId, false, it.x, it.y, phase === 'orbit' ? it.vx * 0.65 : 0);
+              if (isRareDrop && drillCfg.rareBonusYield > 0) {
+                revealed.yieldMultiplier = 1 + drillCfg.rareBonusYield;
+              }
               const revealedLabel = itemLabel(revealed);
               const instantGrab = (
                 drillCfg.instantGrabChance > 0 &&
@@ -2357,10 +2413,12 @@ window.SalvageGame = (() => {
       hook.clawOpen += ((hook.caughtItems.length > 0 ? 0.06 : 0.24) - hook.clawOpen) * Math.min(1, dt * 18);
 
       const totalWeight = hook.caughtItems.reduce((sum, it) => sum + it.weight, 0);
-      const multiLoadDrag = hook.caughtItems.length >= 2 ? (hook.caughtItems.length - 1) * 0.16 : 0;
+      const effectiveWeight = totalWeight * weightFactor;
+      const multiLoadDrag = hook.caughtItems.length >= 2 ? (hook.caughtItems.length - 1) * 0.14 : 0;
+      const magBoost = hook.magneticBoostMult || 1.0;
       let retractSpeed = hook.caughtItems.length === 0
-        ? hook.baseRetractSpeed * viewportSpeedScale * 1.18 * winchMult
-        : (hook.baseRetractSpeed * viewportSpeedScale * winchMult) / (1 + totalWeight * 0.58 + multiLoadDrag);
+        ? hook.baseRetractSpeed * viewportSpeedScale * 1.18 * winchMult * qHookBoost
+        : (hook.baseRetractSpeed * viewportSpeedScale * winchMult * qHookBoost * magBoost) / (1 + effectiveWeight * 0.72 + multiLoadDrag);
 
       retractSpeed *= boundaryDragMult;
       if (hook.hazardSlowed) {
@@ -2498,6 +2556,7 @@ window.SalvageGame = (() => {
         hook.isOverchargedShot = false;
         hook.windOffsetX = 0;
         hook.windOffsetY = 0;
+        hook.magneticBoostMult = 1.0;
         hook.state = 'swinging';
       }
     }
