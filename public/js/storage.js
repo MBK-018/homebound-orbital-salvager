@@ -4,7 +4,7 @@ window.GameStorage = (() => {
   const STORAGE_KEY = 'homebound_orbital_salvager_v1';
   const MUTE_KEY = 'homebound_orbital_salvager_muted';
   const BADGES_KEY = 'homebound_orbital_salvager_badges';
-  const SAVE_VERSION = 4;
+  const SAVE_VERSION = 5;
 
   function createDefaultState() {
     return {
@@ -41,6 +41,7 @@ window.GameStorage = (() => {
       lastPhasePlanetId: null,
       builtStages: [],
       seenSignals: [],
+      seenCutscenes: [],
       victoryAchieved: false,
       muted: false,
       stats: {
@@ -119,6 +120,9 @@ window.GameStorage = (() => {
       }
       if (!Array.isArray(merged.seenSignals)) {
         merged.seenSignals = [];
+      }
+      if (!Array.isArray(merged.seenCutscenes)) {
+        merged.seenCutscenes = [];
       }
       return merged;
     } catch (e) {

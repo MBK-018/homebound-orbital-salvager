@@ -220,6 +220,7 @@
     });
 
     bindUIEvents();
+    if (window.TerminalCutscenes) window.TerminalCutscenes.init();
     renderAllHangar();
     showMainMenu();
   }
@@ -344,10 +345,30 @@
     el.hangarView.classList.add('active');
     updateSandboxUI();
     renderAllHangar();
+  }
 
-    if (state.currentPlanet === 'aethel') {
-      triggerRadioSignal('planet_aethel');
+  // Plays one of the 4 story terminal cutscenes (auto-skipped in Sandbox or if already seen)
+  function playStoryCutscene(sceneId, onDone) {
+    const done = typeof onDone === 'function' ? onDone : () => {};
+    if (state.isSandbox || !window.TerminalCutscenes) {
+      done();
+      return;
     }
+    if (!Array.isArray(state.seenCutscenes)) state.seenCutscenes = [];
+    if (state.seenCutscenes.includes(sceneId)) {
+      done();
+      return;
+    }
+    window.TerminalCutscenes.play(sceneId, () => {
+      if (!state.isSandbox) {
+        if (!Array.isArray(state.seenCutscenes)) state.seenCutscenes = [];
+        if (!state.seenCutscenes.includes(sceneId)) {
+          state.seenCutscenes.push(sceneId);
+          window.GameStorage.save(state);
+        }
+      }
+      done();
+    });
   }
 
   function updateSandboxUI() {
@@ -610,7 +631,7 @@
                 window.GameStorage.save(state);
                 selectedShipView = 'mk1';
                 closeModal();
-                enterHangarFromMenu();
+                playStoryCutscene('intro', () => enterHangarFromMenu());
               }
             }
           ]
@@ -619,7 +640,7 @@
         state = window.GameStorage.reset();
         window.GameStorage.save(state);
         selectedShipView = 'mk1';
-        enterHangarFromMenu();
+        playStoryCutscene('intro', () => enterHangarFromMenu());
       }
     });
 
@@ -918,8 +939,6 @@
           state.currentPlanet = targetId;
           window.GameStorage.save(state);
           renderAllHangar();
-          if (targetId === 'cryopyre') triggerRadioSignal('planet_cryopyre');
-          if (targetId === 'aegis7') triggerRadioSignal('planet_aegis7');
         }
       }
     });
@@ -1121,25 +1140,27 @@
       const targetPlanet = window.GameData.PLANETS[ship.unlocksPlanet];
       window.GameStorage.save(state);
       renderAllHangar();
-      triggerRadioSignal(`ship_${ship.id}`);
 
-      showModal({
-        eyebrow: 'YENİ GEZEGEN ROTASI AÇILDI!',
-        title: `${ship.name} Hazır — ${targetPlanet.name} Açıldı!`,
-        body: `${ship.name} tamamlandı! Hiper-Sıçrama motorlarını ateşleyerek ${targetPlanet.name} gezegenine geçiş yapabilir veya istediğin zaman Yıldız Haritası'ndan geri dönebilirsin.`,
-        actions: [
-          {
-            label: 'Şimdilik Kal',
-            cls: 'btn btn-ghost',
-            onClick: closeModal
-          },
-          {
-            label: `${targetPlanet.name}'a Sıçra`,
-            icon: 'rocket',
-            cls: 'btn btn-build',
-            onClick: () => triggerWarpJump(ship.id, ship.unlocksPlanet)
-          }
-        ]
+      const sceneId = ship.id === 'mk1' ? 'mk1_complete' : 'mk2_complete';
+      playStoryCutscene(sceneId, () => {
+        showModal({
+          eyebrow: 'YENİ GEZEGEN ROTASI AÇILDI!',
+          title: `${ship.name} Hazır — ${targetPlanet.name} Açıldı!`,
+          body: `${ship.name} tamamlandı! Hiper-Sıçrama motorlarını ateşleyerek ${targetPlanet.name} gezegenine geçiş yapabilir veya istediğin zaman Yıldız Haritası'ndan geri dönebilirsin.`,
+          actions: [
+            {
+              label: 'Şimdilik Kal',
+              cls: 'btn btn-ghost',
+              onClick: closeModal
+            },
+            {
+              label: `${targetPlanet.name}'a Sıçra`,
+              icon: 'rocket',
+              cls: 'btn btn-build',
+              onClick: () => triggerWarpJump(ship.id, ship.unlocksPlanet)
+            }
+          ]
+        });
       });
       return;
     }
@@ -1147,25 +1168,12 @@
     if (shipDone && ship.id === 'mk3') {
       window.GameStorage.save(state);
       renderAllHangar();
-      triggerRadioSignal('ship_mk3');
 
-      showModal({
-        eyebrow: 'FİNAL GEMİSİ TAMAMLANDI!',
-        title: 'Hiper-Sıçrama Gemisi (Mk.III) Kalkışa Hazır!',
-        body: 'Üç gezegenin tüm teknolojilerini birleştirdin. Eve Dönüş Hiper-Sıçramasını başlatmaya hazır mısın?',
-        actions: [
-          {
-            label: 'Hangarda Kal',
-            cls: 'btn btn-ghost',
-            onClick: closeModal
-          },
-          {
-            label: 'Eve Dönüş Sıçramasını Başlat',
-            icon: 'rocket',
-            cls: 'btn btn-build',
-            onClick: () => triggerWarpJump('mk3', 'home')
-          }
-        ]
+      playStoryCutscene('mk3_finale', () => {
+        state.victoryAchieved = true;
+        window.GameStorage.save(state);
+        renderAllHangar();
+        showFinaleScreen();
       });
       return;
     }

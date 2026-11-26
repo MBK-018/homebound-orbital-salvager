@@ -434,6 +434,43 @@
       </div>
     </div>
 
+    <!-- TERMINAL NARRATIVE CUTSCENE OVERLAY (4 Story Checkpoints) -->
+    <div class="tc-overlay hidden" id="cutsceneOverlay" role="dialog" aria-modal="true" aria-label="Telsiz İletişim Terminali">
+      <canvas id="cutsceneWarpCanvas" class="tc-warp-canvas hidden" aria-hidden="true"></canvas>
+      <div class="tc-card" id="cutsceneCard">
+        <div class="tc-topbar">
+          <div class="tc-topbar-left">
+            <span class="tc-status-led"></span>
+            <span class="tc-header-text" id="cutsceneHeaderText">ACİL DURUM TELSİZİ // SİNYAL ARANIYOR...</span>
+          </div>
+          <span class="tc-step-counter" id="cutsceneStepCounter">1 / 5</span>
+        </div>
+
+        <div class="tc-body">
+          <div class="tc-history" id="cutsceneHistory" aria-hidden="true"></div>
+
+          <div class="tc-active-box">
+            <div class="tc-speaker-badge speaker-arthur" id="cutsceneSpeakerBadge">
+              <span class="tc-speaker-icon" id="cutsceneSpeakerIcon"></span>
+              <span class="tc-speaker-name" id="cutsceneSpeakerName">A.R.T.H.U.R.</span>
+            </div>
+            <p class="tc-dialogue" id="cutsceneDialogueWrap">
+              <span id="cutsceneText"></span><span class="tc-cursor" id="cutsceneCursor">_</span>
+            </p>
+          </div>
+
+          <div class="tc-glitch-banner hidden" id="cutsceneGlitchBanner">
+            <span class="tc-glitch-text" id="cutsceneGlitchText">SİNYAL KESİNTİSİ...</span>
+          </div>
+        </div>
+
+        <div class="tc-footer">
+          <span class="tc-hint" id="cutsceneAdvanceHint">TAMAMLAMAK İÇİN DOKUN / SPACE</span>
+          <button class="btn btn-sm btn-ghost tc-skip-btn" id="btnCutsceneSkip" type="button">ATLA [ESC]</button>
+        </div>
+      </div>
+    </div>
+
     <!-- GENERAL MODAL -->
     <div class="modal-backdrop hidden" id="modalBackdrop">
       <div class="modal-card">
@@ -454,6 +491,7 @@
   <script src="js/storage.js"></script>
   <script src="js/shipSvg.js"></script>
   <script src="js/warp.js"></script>
+  <script src="js/cutscenes.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
 </body>

@@ -280,6 +280,39 @@ window.SoundFX = (() => {
       playTone(1046, 1175, 0.30, 'sine', 0.16, 0.28);
     },
 
+    terminalTick(speaker = 'arthur') {
+      // Very quiet, non-intrusive synthetic radio/key tick during cutscene typewriter
+      if (speaker === 'pilot') {
+        playTone(340, 290, 0.022, 'triangle', 0.018);
+      } else if (speaker === 'base') {
+        playTone(760, 740, 0.024, 'sine', 0.020);
+      } else {
+        playTone(620, 580, 0.020, 'sine', 0.016);
+      }
+    },
+
+    terminalSignal(kind = 'open') {
+      if (kind === 'glitch') {
+        playNoise(0.32, 2100, 'bandpass', 0.09, 0);
+        playTone(420, 180, 0.14, 'sawtooth', 0.04, 0.04);
+        playTone(880, 880, 0.06, 'sine', 0.04, 0.36);
+      } else if (kind === 'warp') {
+        playTone(110, 520, 1.4, 'triangle', 0.08, 0);
+        playNoise(1.2, 1100, 'bandpass', 0.05, 0.25);
+        playTone(523, 784, 0.45, 'sine', 0.08, 1.85);
+      } else if (kind === 'base') {
+        playTone(880, 880, 0.07, 'sine', 0.06, 0);
+        playTone(1175, 1175, 0.12, 'sine', 0.06, 0.09);
+      } else if (kind === 'pilot') {
+        playTone(520, 440, 0.04, 'sine', 0.035, 0);
+      } else if (kind === 'arthur') {
+        playTone(740, 820, 0.04, 'sine', 0.032, 0);
+      } else {
+        playNoise(0.14, 1800, 'bandpass', 0.045, 0);
+        playTone(680, 880, 0.07, 'sine', 0.045, 0.03);
+      }
+    },
+
     uiClick() {
       playTone(620, 480, 0.05, 'sine', 0.07);
     }
