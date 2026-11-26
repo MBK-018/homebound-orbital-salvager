@@ -137,13 +137,54 @@ window.SalvageGame = (() => {
   let pulseWaves = [];
   let magnetArcs = [];
 
-  // Phase 2: Sonar Module & Umbra-9 Environment state
+  // Phase 2: Sonar Module & Umbra-9 Environment state (8-Dir Global Storm & Tidal Geysers)
   let sonarCooldown = 0;
   let sonarAutoTimer = 0;
   let sonarWaves = [];
-  let stormBands = [];
   let geysers = [];
   let geyserTimer = 4.2;
+
+  const STORM_DIRECTIONS = [
+    { id: 'N',  angle: -Math.PI / 2,       dx: 0,       dy: -1 },
+    { id: 'NE', angle: -Math.PI / 4,       dx: 0.7071,  dy: -0.7071 },
+    { id: 'E',  angle: 0,                  dx: 1,       dy: 0 },
+    { id: 'SE', angle: Math.PI / 4,        dx: 0.7071,  dy: 0.7071 },
+    { id: 'S',  angle: Math.PI / 2,        dx: 0,       dy: 1 },
+    { id: 'SW', angle: (3 * Math.PI) / 4,  dx: -0.7071, dy: 0.7071 },
+    { id: 'W',  angle: Math.PI,            dx: -1,      dy: 0 },
+    { id: 'NW', angle: -(3 * Math.PI) / 4, dx: -0.7071, dy: -0.7071 }
+  ];
+
+  // 3 Storm Speed/Intensity Levels: 1 = Mild (Green), 2 = Moderate (Yellow), 3 = Severe (Red)
+  const STORM_LEVELS = {
+    1: { level: 1, force: 68,  maxDrift: 65,  streakSpeed: 155, color: 'rgba(34, 197, 94, ' },
+    2: { level: 2, force: 124, maxDrift: 118, streakSpeed: 245, color: 'rgba(245, 158, 11, ' },
+    3: { level: 3, force: 188, maxDrift: 168, streakSpeed: 345, color: 'rgba(239, 68, 68, ' }
+  };
+
+  let globalStorm = {
+    active: false,
+    dirIndex: 2,
+    nextDirIndex: 2,
+    level: 1,
+    nextLevel: 1,
+    angle: 0,
+    dx: 1,
+    dy: 0,
+    force: 68,
+    maxDrift: 65,
+    streakSpeed: 155,
+    fromDx: 1,
+    fromDy: 0,
+    fromForce: 68,
+    fromMaxDrift: 65,
+    fromStreakSpeed: 155,
+    holdTimer: 7.0,
+    transitionTimer: 0,
+    transitionDuration: 1.5,
+    isTransitioning: false,
+    streaks: []
+  };
 
   // Ambient visual state
   let stars = [];
@@ -192,7 +233,8 @@ window.SalvageGame = (() => {
     repairRemaining: 0,
     repairSuccess: true,
     clawOpen: 0.45,
-    windOffsetX: 0
+    windOffsetX: 0,
+    windOffsetY: 0
   };
 
   const qte = {
@@ -243,13 +285,22 @@ window.SalvageGame = (() => {
     return window.GameData.ABILITIES.magneticPulse.levels[Math.min(lvl, 3) - 1] || null;
   }
 
+  function getEquippedAttachmentsList(state) {
+    if (!state) return [];
+    if (window.GameStorage && typeof window.GameStorage.getEquippedAttachments === 'function') {
+      return window.GameStorage.getEquippedAttachments(state);
+    }
+    if (Array.isArray(state.equippedAttachments)) return state.equippedAttachments;
+    return state.equippedAttachment ? [state.equippedAttachment] : [];
+  }
+
   function getEquippedDrillLevel(state) {
-    if (!state || state.equippedAttachment !== 'drill') return 0;
+    if (!state || !getEquippedAttachmentsList(state).includes('drill')) return 0;
     return Math.max(0, Math.min(3, Number(state.attachments && state.attachments.drill) || 0));
   }
 
   function getEquippedSonarLevel(state) {
-    if (!state || state.equippedAttachment !== 'sonar') return 0;
+    if (!state || !getEquippedAttachmentsList(state).includes('sonar')) return 0;
     return Math.max(0, Math.min(3, Number(state.attachments && state.attachments.sonar) || 0));
   }
 
@@ -438,7 +489,7 @@ window.SalvageGame = (() => {
         ap.y *= sy;
       }
       if (planet && planet.storms) {
-        initStormBands();
+        initGlobalStormStreaks();
       }
       for (const g of geysers) {
         g.x *= sx;
@@ -627,6 +678,7 @@ window.SalvageGame = (() => {
     hook.inHazardZone = false;
     hook.isOverchargedShot = false;
     hook.windOffsetX = 0;
+    hook.windOffsetY = 0;
     hook.repairDuration = 1.0;
     hook.repairRemaining = 0;
     hook.repairSuccess = true;
@@ -1160,40 +1212,60 @@ window.SalvageGame = (() => {
     }
   }
 
-  function initStormBands() {
-    stormBands = [];
+  function initGlobalStormStreaks() {
+    globalStorm.streaks = [];
     if (!planet || !planet.storms) return;
-    const defs = phase === 'core'
-      ? [
-        { yTop: H * 0.27, yBot: H * 0.39, dir: 1, force: 82 * entityScale },
-        { yTop: H * 0.43, yBot: H * 0.54, dir: -1, force: 82 * entityScale }
-      ]
-      : [
-        { yTop: H * 0.47, yBot: H * 0.59, dir: 1, force: 82 * entityScale },
-        { yTop: H * 0.62, yBot: H * 0.73, dir: -1, force: 82 * entityScale }
-      ];
-
-    const streakCount = effectivePerfMode ? 7 : 15;
-    for (const d of defs) {
-      const streaks = [];
-      for (let i = 0; i < streakCount; i++) {
-        streaks.push({
-          x: Math.random() * W,
-          y: d.yTop + 8 + Math.random() * Math.max(10, (d.yBot - d.yTop) - 16),
-          len: (24 + Math.random() * 44) * entityScale,
-          speed: 190 + Math.random() * 140,
-          alpha: 0.22 + Math.random() * 0.36
-        });
-      }
-      stormBands.push({ ...d, streaks });
+    const count = effectivePerfMode ? 14 : 28;
+    for (let i = 0; i < count; i++) {
+      globalStorm.streaks.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        len: (20 + Math.random() * 34) * entityScale,
+        speedMult: 0.75 + Math.random() * 0.55,
+        alpha: 0.14 + Math.random() * 0.22
+      });
     }
+  }
+
+  function initGlobalStorm() {
+    if (!planet || !planet.storms) {
+      globalStorm.active = false;
+      globalStorm.streaks = [];
+      return;
+    }
+    const startDir = Math.floor(Math.random() * STORM_DIRECTIONS.length);
+    const startLvl = Math.random() < 0.55 ? 1 : 2;
+    const d = STORM_DIRECTIONS[startDir];
+    const cfg = STORM_LEVELS[startLvl];
+
+    globalStorm.active = true;
+    globalStorm.dirIndex = startDir;
+    globalStorm.nextDirIndex = startDir;
+    globalStorm.level = startLvl;
+    globalStorm.nextLevel = startLvl;
+    globalStorm.angle = d.angle;
+    globalStorm.dx = d.dx;
+    globalStorm.dy = d.dy;
+    globalStorm.force = cfg.force;
+    globalStorm.maxDrift = cfg.maxDrift;
+    globalStorm.streakSpeed = cfg.streakSpeed;
+    globalStorm.fromDx = d.dx;
+    globalStorm.fromDy = d.dy;
+    globalStorm.fromForce = cfg.force;
+    globalStorm.fromMaxDrift = cfg.maxDrift;
+    globalStorm.fromStreakSpeed = cfg.streakSpeed;
+    globalStorm.holdTimer = 6.2 + Math.random() * 2.4;
+    globalStorm.transitionTimer = 0;
+    globalStorm.transitionDuration = 1.5;
+    globalStorm.isTransitioning = false;
+    initGlobalStormStreaks();
   }
 
   function initUmbraEnvironment(state) {
     sonarWaves = [];
     geysers = [];
     geyserTimer = 3.8;
-    initStormBands();
+    initGlobalStorm();
 
     const sonarLvl = getEquippedSonarLevel(state);
     if (sonarLvl >= 1) {
@@ -1243,6 +1315,7 @@ window.SalvageGame = (() => {
     hook.caughtItems = [];
     hook.hazardSlowed = false;
     hook.windOffsetX = 0;
+    hook.windOffsetY = 0;
 
     rigRecoil = 1.0;
     rigRecoilAngle = hook.angle;
@@ -1370,7 +1443,7 @@ window.SalvageGame = (() => {
   function getHookTip() {
     return {
       x: hook.originX + Math.cos(hook.angle) * hook.length + (hook.windOffsetX || 0),
-      y: hook.originY + Math.sin(hook.angle) * hook.length
+      y: hook.originY + Math.sin(hook.angle) * hook.length + (hook.windOffsetY || 0)
     };
   }
 
@@ -1564,6 +1637,7 @@ window.SalvageGame = (() => {
       hook.inHazardZone = false;
       hook.isOverchargedShot = false;
       hook.windOffsetX = 0;
+      hook.windOffsetY = 0;
       return;
     }
 
@@ -1673,6 +1747,7 @@ window.SalvageGame = (() => {
     hook.inHazardZone = false;
     hook.isOverchargedShot = false;
     hook.windOffsetX = 0;
+    hook.windOffsetY = 0;
     hook.repairDuration = repairDur;
     hook.repairRemaining = repairDur;
     hook.repairSuccess = success && paidInFull;
@@ -1690,6 +1765,7 @@ window.SalvageGame = (() => {
     hook.hazardLevel = 0;
     hook.hazardSlowed = false;
     hook.windOffsetX = 0;
+    hook.windOffsetY = 0;
     spawnParticles(hook.originX, hook.originY, '#4ade80', 10, 95);
     addFloatingText(
       hook.originX,
@@ -1828,14 +1904,75 @@ window.SalvageGame = (() => {
       }
     }
 
-    // Umbra-9 Storm Bands: animate horizontal wind shear streaks
-    if (planet.storms && stormBands.length > 0) {
-      for (const band of stormBands) {
-        for (const st of band.streaks) {
-          st.x += band.dir * st.speed * dt;
-          if (band.dir > 0 && st.x > W + st.len) st.x = -st.len;
-          if (band.dir < 0 && st.x < -st.len) st.x = W + st.len;
+    // Umbra-9 Global 8-Direction & 3-Intensity Storm System (smooth 1.5s vector transitions every 6-9s)
+    if (planet.storms && globalStorm.active) {
+      if (globalStorm.isTransitioning) {
+        globalStorm.transitionTimer += dt;
+        const rawT = Math.min(1, globalStorm.transitionTimer / globalStorm.transitionDuration);
+        // Smoothstep easing for gradual vector shift
+        const t = rawT * rawT * (3 - 2 * rawT);
+        const targetDir = STORM_DIRECTIONS[globalStorm.nextDirIndex];
+        const targetCfg = STORM_LEVELS[globalStorm.nextLevel];
+        const ix = globalStorm.fromDx + (targetDir.dx - globalStorm.fromDx) * t;
+        const iy = globalStorm.fromDy + (targetDir.dy - globalStorm.fromDy) * t;
+        const mag = Math.hypot(ix, iy);
+        if (mag > 0.05) {
+          globalStorm.dx = ix / mag;
+          globalStorm.dy = iy / mag;
+          globalStorm.angle = Math.atan2(globalStorm.dy, globalStorm.dx);
+        } else {
+          globalStorm.dx = targetDir.dx;
+          globalStorm.dy = targetDir.dy;
+          globalStorm.angle = targetDir.angle;
         }
+        globalStorm.force = globalStorm.fromForce + (targetCfg.force - globalStorm.fromForce) * t;
+        globalStorm.maxDrift = globalStorm.fromMaxDrift + (targetCfg.maxDrift - globalStorm.fromMaxDrift) * t;
+        globalStorm.streakSpeed = globalStorm.fromStreakSpeed + (targetCfg.streakSpeed - globalStorm.fromStreakSpeed) * t;
+
+        if (rawT >= 1) {
+          globalStorm.dirIndex = globalStorm.nextDirIndex;
+          globalStorm.level = globalStorm.nextLevel;
+          globalStorm.dx = targetDir.dx;
+          globalStorm.dy = targetDir.dy;
+          globalStorm.angle = targetDir.angle;
+          globalStorm.force = targetCfg.force;
+          globalStorm.maxDrift = targetCfg.maxDrift;
+          globalStorm.streakSpeed = targetCfg.streakSpeed;
+          globalStorm.isTransitioning = false;
+          globalStorm.holdTimer = 6.0 + Math.random() * 2.8;
+        }
+      } else {
+        globalStorm.holdTimer -= dt;
+        if (globalStorm.holdTimer <= 0) {
+          // Pick a different direction among the 8 compass points + new intensity level (1..3)
+          let nextDir = Math.floor(Math.random() * STORM_DIRECTIONS.length);
+          if (nextDir === globalStorm.dirIndex) {
+            nextDir = (nextDir + 1 + Math.floor(Math.random() * 6)) % STORM_DIRECTIONS.length;
+          }
+          const roll = Math.random();
+          const nextLvl = roll < 0.34 ? 1 : (roll < 0.72 ? 2 : 3);
+          globalStorm.nextDirIndex = nextDir;
+          globalStorm.nextLevel = nextLvl;
+          globalStorm.fromDx = globalStorm.dx;
+          globalStorm.fromDy = globalStorm.dy;
+          globalStorm.fromForce = globalStorm.force;
+          globalStorm.fromMaxDrift = globalStorm.maxDrift;
+          globalStorm.fromStreakSpeed = globalStorm.streakSpeed;
+          globalStorm.transitionTimer = 0;
+          globalStorm.isTransitioning = true;
+        }
+      }
+
+      // Move full-field ambient storm wind streaks along current 2D storm vector
+      const pad = 48;
+      for (const st of globalStorm.streaks) {
+        const spd = globalStorm.streakSpeed * st.speedMult;
+        st.x += globalStorm.dx * spd * dt;
+        st.y += globalStorm.dy * spd * dt;
+        if (st.x > W + pad) st.x = -pad;
+        else if (st.x < -pad) st.x = W + pad;
+        if (st.y > H + pad) st.y = -pad;
+        else if (st.y < -pad) st.y = H + pad;
       }
     }
 
@@ -1888,7 +2025,8 @@ window.SalvageGame = (() => {
             if (it.isJunk) continue;
             if (Math.abs(it.x - g.x) <= g.width * 0.62 && it.lastGeyserUid !== g.uid) {
               it.lastGeyserUid = g.uid;
-              it.geyserVy = -(235 + Math.random() * 80);
+              // Controlled min-max random vertical impulse (mild 95 -> moderate 145 -> pronounced 195)
+              it.geyserVy = -(95 + Math.random() * 100);
               it.superheatedTimer = 4.0;
               it.sonarRevealTimer = Math.max(it.sonarRevealTimer || 0, 4.0);
               spawnParticles(it.x, it.y, '#fb923c', 10, 145);
@@ -1957,9 +2095,10 @@ window.SalvageGame = (() => {
         it.superheatedTimer = Math.max(0, it.superheatedTimer - dt);
       }
       if (Math.abs(it.geyserVy || 0) > 1) {
-        const minSafeY = hook.originY + Math.round(56 * entityScale);
-        it.y = Math.max(minSafeY, Math.min(H - 36, it.y + it.geyserVy * dt));
-        it.geyserVy *= Math.pow(0.14, dt);
+        const minSafeY = hook.originY + Math.max(92, Math.round(108 * entityScale));
+        const maxSafeY = H - Math.max(36, Math.round(44 * entityScale));
+        it.y = Math.max(minSafeY, Math.min(maxSafeY, it.y + it.geyserVy * dt));
+        it.geyserVy *= Math.pow(0.09, dt);
         if (phase === 'core' && !isWithinHookCone(it.x, it.y)) {
           const dy = Math.max(55, it.y - hook.originY);
           const maxDx = Math.tan(CONE_HALF_RAD - 0.06) * dy;
@@ -2025,16 +2164,19 @@ window.SalvageGame = (() => {
       hook.length += hook.launchSpeed * viewportSpeedScale * winchMult * overchargeMult * boundaryDragMult * dt;
       hook.clawOpen += (0.82 - hook.clawOpen) * Math.min(1, dt * 16);
 
-      // Umbra-9 Storm Bands: smooth horizontal wind shear drift while hook extends through a band
-      if (planet.storms && stormBands.length > 0) {
-        const tipForWind = getHookTip();
-        for (const band of stormBands) {
-          if (tipForWind.y >= band.yTop && tipForWind.y <= band.yBot) {
-            const maxDrift = 95 * entityScale;
-            hook.windOffsetX = Math.max(-maxDrift, Math.min(maxDrift, hook.windOffsetX + band.dir * band.force * dt));
-            break;
-          }
+      // Umbra-9 Global 8-Direction Storm: curves & drifts the extending hook in 2D World Space
+      if (planet.storms && globalStorm.active) {
+        const f = globalStorm.force * entityScale;
+        const maxR = globalStorm.maxDrift * entityScale;
+        let nx = (hook.windOffsetX || 0) + globalStorm.dx * f * dt;
+        let ny = (hook.windOffsetY || 0) + globalStorm.dy * f * dt;
+        const mag = Math.hypot(nx, ny);
+        if (mag > maxR && mag > 0) {
+          nx = (nx / mag) * maxR;
+          ny = (ny / mag) * maxR;
         }
+        hook.windOffsetX = nx;
+        hook.windOffsetY = ny;
       }
 
       const tip = getHookTip();
@@ -2227,11 +2369,19 @@ window.SalvageGame = (() => {
 
       const prevCableSpan = Math.max(1, hook.length - hook.baseLength);
       hook.length -= retractSpeed * dt;
-      if (Math.abs(hook.windOffsetX) > 0.05) {
-        const nextCableSpan = Math.max(0, hook.length - hook.baseLength);
-        hook.windOffsetX *= Math.min(nextCableSpan / prevCableSpan, Math.pow(0.18, dt));
+      const nextCableSpan = Math.max(0, hook.length - hook.baseLength);
+      if (planet.storms && globalStorm.active && nextCableSpan > 26) {
+        const pullF = globalStorm.force * 0.34 * entityScale;
+        hook.windOffsetX = (hook.windOffsetX || 0) + globalStorm.dx * pullF * dt;
+        hook.windOffsetY = (hook.windOffsetY || 0) + globalStorm.dy * pullF * dt;
+      }
+      if (Math.hypot(hook.windOffsetX || 0, hook.windOffsetY || 0) > 0.05) {
+        const damp = Math.min(nextCableSpan / prevCableSpan, Math.pow(0.24, dt));
+        hook.windOffsetX *= damp;
+        hook.windOffsetY *= damp;
       } else {
         hook.windOffsetX = 0;
+        hook.windOffsetY = 0;
       }
 
       // Drifting EMP mines in Orbit can also strike the hook while retracting!
@@ -2347,6 +2497,7 @@ window.SalvageGame = (() => {
         hook.hazardSlowed = false;
         hook.isOverchargedShot = false;
         hook.windOffsetX = 0;
+        hook.windOffsetY = 0;
         hook.state = 'swinging';
       }
     }
@@ -2422,6 +2573,14 @@ window.SalvageGame = (() => {
       : (hazardType === 'melt' ? state.upgrades.heatShield : 0);
 
     const sonarCfg = getSonarCfg(state);
+    const eqIds = getEquippedAttachmentsList(state);
+    const equippedAttachments = eqIds.map(id => ({
+      id,
+      level: (state.attachments && state.attachments[id]) || 0
+    })).filter(a => a.level >= 1);
+    const activeStormDir = STORM_DIRECTIONS[globalStorm.dirIndex] || STORM_DIRECTIONS[2];
+    const nextStormDir = STORM_DIRECTIONS[globalStorm.nextDirIndex] || activeStormDir;
+
     return {
       planetId: planet ? planet.id : 'aethel',
       planetName: planet ? planet.name : 'Aethel',
@@ -2429,6 +2588,15 @@ window.SalvageGame = (() => {
       planetDarkness: !!(planet && planet.darkness),
       planetStorms: !!(planet && planet.storms),
       planetGeysers: !!(planet && planet.geysers),
+      storm: (planet && planet.storms && globalStorm.active)
+        ? {
+          active: true,
+          dirId: globalStorm.isTransitioning ? nextStormDir.id : activeStormDir.id,
+          angleDeg: Math.round((globalStorm.angle * 180) / Math.PI),
+          level: globalStorm.isTransitioning ? globalStorm.nextLevel : globalStorm.level,
+          isTransitioning: globalStorm.isTransitioning
+        }
+        : null,
       phase,
       paused,
       timeRemaining,
@@ -2440,8 +2608,9 @@ window.SalvageGame = (() => {
       protectionLevel: protectionLvl,
       blastShieldLevel: state.upgrades.blastShield || 0,
       blastShieldArmor,
-      equippedAttachment: state.equippedAttachment || null,
-      equippedAttachmentLevel: state.equippedAttachment ? ((state.attachments && state.attachments[state.equippedAttachment]) || 0) : 0,
+      equippedAttachment: equippedAttachments[0] ? equippedAttachments[0].id : null,
+      equippedAttachmentLevel: equippedAttachments[0] ? equippedAttachments[0].level : 0,
+      equippedAttachments,
       sonarLevel: sonarCfg ? sonarCfg.level : 0,
       sonarCooldown,
       sonarMaxCooldown: sonarCfg ? sonarCfg.cooldown : 0,
@@ -2528,7 +2697,7 @@ window.SalvageGame = (() => {
     ctx.scale(worldScale, worldScale);
 
     drawDepthAndHazardOverlays();
-    drawStormBands();
+    drawGlobalStormStreaks();
     drawGeysers();
     drawPulseWavesAndArcs();
     if (planet && planet.darkness) {
@@ -2919,51 +3088,21 @@ window.SalvageGame = (() => {
     }
   }
 
-  function drawStormBands() {
-    if (!planet || !planet.storms || stormBands.length === 0) return;
-    const s = worldScale || 1;
-    const visLeft = -offsetX / s;
-    const visW = W + (offsetX * 2) / s;
+  function drawGlobalStormStreaks() {
+    if (!planet || !planet.storms || !globalStorm.active || globalStorm.streaks.length === 0) return;
+    const lvlKey = globalStorm.isTransitioning ? globalStorm.nextLevel : globalStorm.level;
+    const lvlCfg = STORM_LEVELS[lvlKey] || STORM_LEVELS[1];
 
     ctx.save();
-    for (const band of stormBands) {
-      const bandH = band.yBot - band.yTop;
-      // Subtle translucent wind corridor tint
-      ctx.fillStyle = band.dir > 0
-        ? 'rgba(99, 102, 241, 0.085)'
-        : 'rgba(45, 212, 191, 0.075)';
-      ctx.fillRect(visLeft, band.yTop, visW, bandH);
-
-      // Dashed upper/lower boundary edges
-      ctx.strokeStyle = band.dir > 0 ? 'rgba(129, 140, 248, 0.24)' : 'rgba(45, 212, 191, 0.24)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([7, 9]);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = lvlKey >= 3 ? 1.55 : 1.25;
+    for (const st of globalStorm.streaks) {
+      const a = st.alpha * (lvlKey === 3 ? 1.15 : (lvlKey === 2 ? 0.95 : 0.78));
+      ctx.strokeStyle = `${lvlCfg.color}${Math.min(0.42, a).toFixed(2)})`;
       ctx.beginPath();
-      ctx.moveTo(visLeft, band.yTop);
-      ctx.lineTo(visLeft + visW, band.yTop);
-      ctx.moveTo(visLeft, band.yBot);
-      ctx.lineTo(visLeft + visW, band.yBot);
+      ctx.moveTo(st.x, st.y);
+      ctx.lineTo(st.x - globalStorm.dx * st.len, st.y - globalStorm.dy * st.len);
       ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Flowing directional wind streaks
-      ctx.lineCap = 'round';
-      for (const st of band.streaks) {
-        ctx.strokeStyle = band.dir > 0
-          ? `rgba(165, 180, 252, ${st.alpha.toFixed(2)})`
-          : `rgba(153, 246, 228, ${st.alpha.toFixed(2)})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(st.x, st.y);
-        ctx.lineTo(st.x - band.dir * st.len, st.y);
-        ctx.stroke();
-      }
-
-      // Compact directional wind chevron tag on left margin
-      const arrow = band.dir > 0 ? '>>>' : '<<<';
-      ctx.fillStyle = band.dir > 0 ? 'rgba(165, 180, 252, 0.72)' : 'rgba(94, 234, 212, 0.72)';
-      ctx.font = '700 9.5px "JetBrains Mono", monospace';
-      ctx.fillText(`${arrow} ${T('cv_storm_band')}`, 14, band.yTop + 13);
     }
     ctx.restore();
   }
@@ -4019,9 +4158,9 @@ window.SalvageGame = (() => {
       }
       const startX = hook.originX + recoilX * 0.5;
       const startY = hook.originY + recoilY * 0.5;
-      const hasWindBend = Math.abs(hook.windOffsetX || 0) > 1.0;
-      const ctrlX = (startX + tip.x) * 0.5 - (hook.windOffsetX || 0) * 0.38;
-      const ctrlY = (startY + tip.y) * 0.5;
+      const hasWindBend = Math.hypot(hook.windOffsetX || 0, hook.windOffsetY || 0) > 1.0;
+      const ctrlX = (startX + tip.x) * 0.5 - (hook.windOffsetX || 0) * 0.42;
+      const ctrlY = (startY + tip.y) * 0.5 - (hook.windOffsetY || 0) * 0.42;
 
       function traceCablePath() {
         ctx.beginPath();

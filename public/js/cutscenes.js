@@ -101,13 +101,13 @@ window.TerminalCutscenes = (() => {
       },
       mk3_finale: {
         id: 'mk3_finale',
-        header: 'HİPER-SIÇRAMA PROTOKOLÜ // MK.III HAZIR',
+        header: 'HİPER-SIÇRAMA PROTOKOLÜ // MK.IV HAZIR',
         steps: [
           {
             type: 'line',
             speaker: 'arthur',
             name: 'A.R.T.H.U.R.',
-            text: 'Hiper-sıçrama motoru %100 dolu. Hesaplamalarıma göre gövdenin bu sıçramaya dayanma ihtimali %64,8.'
+            text: 'Mk.IV Hiper-sıçrama motoru %100 dolu. Gölge Alaşımı ve Plazma Çekirdeği rezonansı dengede; gövdenin bu sıçramaya dayanma ihtimali %64,8.'
           },
           {
             type: 'line',
@@ -149,19 +149,19 @@ window.TerminalCutscenes = (() => {
             type: 'line',
             speaker: 'pilot',
             name: 'PİLOT',
-            text: 'Fırtına kuşakları ve dipten yükselen şu gaz sütunları da cabası.'
+            text: 'Sürekli yön değiştiren şu fırtına akıntıları ve dipten yükselen gayzerler de cabası.'
           },
           {
             type: 'line',
             speaker: 'arthur',
             name: 'A.R.T.H.U.R.',
-            text: 'Doğru tespit: yatay fırtınalar kabloyu saptırır, gelgit gayzerleri ise madenleri aşırı ısıtıp fırlatır. Hangar\'dan bir Sonar Modülü takmanızı şiddetle tavsiye ediyorum.'
+            text: 'Doğru tespit: küresel akıntı kabloyu her yöne saptırabilir, gelgit gayzerleri ise madenleri aşırı ısıtıp fırlatır. Fırtına pusulasını takip edin ve Hangar\'dan Sonar Modülü takın.'
           },
           {
             type: 'line',
             speaker: 'pilot',
             name: 'PİLOT',
-            text: 'Anlaşıldı Arthur. Karanlığı aydınlatıp şu nadir cevherleri toplayalım.'
+            text: 'Anlaşıldı Arthur. Karanlığı aydınlatıp Mk.IV için şu nadir cevherleri toplayalım.'
           }
         ]
       }
@@ -266,13 +266,13 @@ window.TerminalCutscenes = (() => {
       },
       mk3_finale: {
         id: 'mk3_finale',
-        header: 'HYPER-JUMP PROTOCOL // MK.III READY',
+        header: 'HYPER-JUMP PROTOCOL // MK.IV READY',
         steps: [
           {
             type: 'line',
             speaker: 'arthur',
             name: 'A.R.T.H.U.R.',
-            text: 'Hyper-jump drive at 100%. By my calculations, hull survival probability for this jump is 64.8%.'
+            text: 'Mk.IV hyper-jump drive at 100%. Umbra Alloy and Plasma Core resonance are stable; hull survival probability for this jump is 64.8%.'
           },
           {
             type: 'line',
@@ -314,19 +314,19 @@ window.TerminalCutscenes = (() => {
             type: 'line',
             speaker: 'pilot',
             name: 'PILOT',
-            text: 'Not to mention the crosswind shear bands and those plasma geysers erupting from below.'
+            text: 'Not to mention these shifting storm currents and plasma geysers erupting from below.'
           },
           {
             type: 'line',
             speaker: 'arthur',
             name: 'A.R.T.H.U.R.',
-            text: 'Precisely: storm bands bend the cable mid-flight, while tidal geysers superheat and launch ore upward. I strongly recommend equipping a Sonar Module from the Hangar.'
+            text: 'Precisely: global storm currents bend the cable mid-flight, while tidal geysers superheat and launch ore upward. Watch the storm compass and equip a Sonar Module from the Hangar.'
           },
           {
             type: 'line',
             speaker: 'pilot',
             name: 'PILOT',
-            text: "Copy that, Arthur. Let's light up the dark and claim those alloys."
+            text: "Copy that, Arthur. Let's light up the dark and claim the alloys for Mk.IV."
           }
         ]
       }

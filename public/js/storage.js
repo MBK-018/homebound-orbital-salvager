@@ -93,6 +93,8 @@ window.GameStorage = (() => {
         drill: 0,
         sonar: 0
       },
+      dualAttachmentSlot: false,
+      equippedAttachments: [],
       equippedAttachment: null,
       consumables: {
         emergencyRepairKit: 0
@@ -165,22 +167,30 @@ window.GameStorage = (() => {
       merged.abilities.timeWarp = Math.max(0, Math.min(3, Number(merged.abilities.timeWarp) || 0));
       merged.abilities.magneticPulse = Math.max(0, Math.min(3, Number(merged.abilities.magneticPulse) || 0));
 
-      // Backward-compatible fallback for v2.0 modular Hook Attachments
+      // Backward-compatible fallback for v2.0 modular Hook Attachments & Dual Slot
       if (!isPlainObject(merged.attachments)) {
-        merged.attachments = { drill: 0 };
+        merged.attachments = { drill: 0, sonar: 0 };
       }
-      const registry = (window.GameData && window.GameData.HOOK_ATTACHMENTS) || { drill: { maxLevel: 3 } };
+      const registry = (window.GameData && window.GameData.HOOK_ATTACHMENTS) || { drill: { maxLevel: 3 }, sonar: { maxLevel: 3 } };
       for (const [attId, attDef] of Object.entries(registry)) {
         const maxL = attDef.maxLevel || 3;
         merged.attachments[attId] = Math.max(0, Math.min(maxL, Number(merged.attachments[attId]) || 0));
       }
-      if (
-        typeof merged.equippedAttachment !== 'string' ||
-        !registry[merged.equippedAttachment] ||
-        (merged.attachments[merged.equippedAttachment] || 0) < 1
-      ) {
-        merged.equippedAttachment = null;
+      merged.dualAttachmentSlot = !!merged.dualAttachmentSlot;
+      const maxSlots = merged.dualAttachmentSlot ? 2 : 1;
+
+      const rawEquipped = Array.isArray(parsed.equippedAttachments)
+        ? parsed.equippedAttachments
+        : (typeof merged.equippedAttachment === 'string' ? [merged.equippedAttachment] : []);
+      const cleanEquipped = [];
+      for (const id of rawEquipped) {
+        if (typeof id === 'string' && registry[id] && (merged.attachments[id] || 0) >= 1 && !cleanEquipped.includes(id)) {
+          cleanEquipped.push(id);
+          if (cleanEquipped.length >= maxSlots) break;
+        }
       }
+      merged.equippedAttachments = cleanEquipped;
+      merged.equippedAttachment = cleanEquipped[0] || null;
 
       merged.saveVersion = SAVE_VERSION;
       if (!Array.isArray(merged.unlockedPlanets) || merged.unlockedPlanets.length === 0) {
@@ -338,6 +348,27 @@ window.GameStorage = (() => {
     return ship.stages.every(st => state.builtStages.includes(st.id));
   }
 
+  function getMaxAttachmentSlots(state) {
+    return (state && state.dualAttachmentSlot) ? 2 : 1;
+  }
+
+  function getEquippedAttachments(state) {
+    if (!state) return [];
+    const maxSlots = getMaxAttachmentSlots(state);
+    const registry = (window.GameData && window.GameData.HOOK_ATTACHMENTS) || {};
+    const list = Array.isArray(state.equippedAttachments)
+      ? state.equippedAttachments
+      : (typeof state.equippedAttachment === 'string' ? [state.equippedAttachment] : []);
+    const out = [];
+    for (const id of list) {
+      if (typeof id === 'string' && registry[id] && ((state.attachments && state.attachments[id]) || 0) >= 1 && !out.includes(id)) {
+        out.push(id);
+        if (out.length >= maxSlots) break;
+      }
+    }
+    return out;
+  }
+
   return {
     STORAGE_KEY,
     MUTE_KEY,
@@ -362,6 +393,8 @@ window.GameStorage = (() => {
     canAfford,
     spend,
     getNextShipStage,
-    isShipComplete
+    isShipComplete,
+    getMaxAttachmentSlots,
+    getEquippedAttachments
   };
 })();

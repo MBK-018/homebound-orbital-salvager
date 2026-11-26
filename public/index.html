@@ -146,7 +146,8 @@
               <div class="ship-switcher">
                 <button class="pill-btn active" data-ship="mk1" id="btnSelectMk1" data-i18n="ship_pill_mk1">Mk.I Kapsül</button>
                 <button class="pill-btn" data-ship="mk2" id="btnSelectMk2" data-i18n="ship_pill_mk2">Mk.II Mekik</button>
-                <button class="pill-btn" data-ship="mk3" id="btnSelectMk3" data-i18n="ship_pill_mk3">Mk.III Hiper</button>
+                <button class="pill-btn" data-ship="mk3" id="btnSelectMk3" data-i18n="ship_pill_mk3">Mk.III Kruvazör</button>
+                <button class="pill-btn" data-ship="mk4" id="btnSelectMk4" data-i18n="ship_pill_mk4">Mk.IV Hiper</button>
               </div>
             </div>
             <div class="blueprint-stage" id="shipBlueprintContainer"></div>
@@ -175,7 +176,8 @@
       <!-- Tab 2b: Modular Hook Attachments (v2.0) -->
       <section class="tab-panel" id="tab-attachments">
         <div class="attachment-slot-bar" id="attachmentSlotBar"></div>
-        <div class="section-heading"><span data-icon="attachment" data-size="14"></span><span data-i18n="sec_attachments">Modüler Kanca Eklentileri (1 Aktif Yuva)</span></div>
+        <div class="dual-slot-upgrade-wrap" id="dualSlotUpgradeContainer"></div>
+        <div class="section-heading"><span data-icon="attachment" data-size="14"></span><span id="attachmentsSectionHeading">Modüler Kanca Eklentileri (0/1 Aktif Yuva)</span></div>
         <div class="upgrades-grid" id="attachmentsGrid"></div>
       </section>
 
@@ -186,7 +188,7 @@
             <div class="panel-header">
               <div>
                 <h2 data-i18n="ref_title">Malzeme Rafinerisi (Dönüştürme &amp; Sentez)</h2>
-                <p class="panel-sub" data-i18n="ref_sub">Fazla ortak malzemeleri dönüştür veya seçili gezegenin özel elementini sentezle.</p>
+                <p class="panel-sub" data-i18n="ref_sub">Fazla ortak malzemeleri dönüştür veya seçili gezegenin özel elementini sentezle. Diğer gezegenlerin özel elementlerini sentezlemek için Yıldız Haritası'ndan ilgili gezegeni seçin.</p>
               </div>
               <span class="badge" id="refineryPlanetBadge">AETHEL</span>
             </div>
@@ -261,9 +263,7 @@
             <div class="buff-pill buff-armor hidden" id="buffBlastArmor" title="Patlama Kalkanı Sv.3: 1x Mayın Zırhı">
               <span data-icon="shield" data-size="12"></span><span data-i18n="hud_armor_lbl">Zırh:</span><strong id="buffBlastArmorCount">1</strong>
             </div>
-            <div class="buff-pill buff-attachment hidden" id="buffEquippedAttachment">
-              <span id="buffAttachmentIcon"></span><strong id="buffAttachmentLabel">Kazıcı S1</strong>
-            </div>
+            <div class="buff-attachments-group hidden" id="buffEquippedAttachments"></div>
           </div>
         </div>
 
@@ -286,6 +286,26 @@
       <!-- Wide Playable Canvas Viewport -->
       <div class="mission-canvas-wrap" id="missionCanvasWrap">
         <canvas id="gameCanvas"></canvas>
+
+        <!-- LEFT PANEL LIVE HUD: Umbra-9 8-Direction & 3-Level Storm Compass -->
+        <aside class="hud-storm-compass hidden" id="hudStormCompass" aria-live="polite">
+          <div class="storm-dial">
+            <svg class="storm-arrow-svg" id="stormArrowSvg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="12" x2="19" y2="12"></line>
+              <polyline points="13 6 19 12 13 18"></polyline>
+            </svg>
+          </div>
+          <div class="storm-meta">
+            <div class="storm-top-row">
+              <span class="storm-lbl" id="stormLabel">FIRTINA</span>
+              <span class="storm-dir-badge" id="stormDirCode">D</span>
+            </div>
+            <div class="storm-bot-row">
+              <span class="storm-level-text" id="stormLevelText">HAFİF</span>
+              <span class="storm-bars" id="stormBars"><i></i><i></i><i></i></span>
+            </div>
+          </div>
+        </aside>
 
         <!-- RIGHT PANEL LIVE HUD: Gemi İnşa Takibi -->
         <aside class="hud-ship-tracker" id="hudShipTracker" aria-live="polite">

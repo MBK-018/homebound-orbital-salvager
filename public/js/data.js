@@ -256,7 +256,7 @@ window.GameData = (() => {
       skyBottom: '#0d1020',
       surfaceColor: '#1b1f2e',
       crustColors: ['#131624', '#0c0e1a', '#06070f'],
-      description: 'Karanlık derinlik, yatay fırtına kuşakları ve gelgit gayzerleri! Sonar Modülü ile karanlığı tara; Gölge Alaşımı ve Plazma Çekirdeği çıkar.',
+      description: 'Karanlık derinlik, 8 yönlü küresel fırtına akıntıları ve gelgit gayzerleri! Sonar Modülü ile karanlığı tara; Gölge Alaşımı ve Plazma Çekirdeği çıkar.',
       coreUnique: 'umbraAlloy',
       orbitUnique: 'plasmaCell',
       uniqueMaterials: ['umbraAlloy', 'plasmaCell'],
@@ -320,11 +320,11 @@ window.GameData = (() => {
     },
     {
       id: 'mk3',
-      name: 'Hiper-Sıçrama Gemisi (Mk.III)',
+      name: 'Derin Sektör Kruvazörü (Mk.III)',
       planetRequired: 'aegis7',
-      unlocksPlanet: null,
-      warpTarget: 'home',
-      description: 'Üç gezegenin tüm ileri teknolojilerini birleştiren, Eve Dönüş hiper-sıçraması yapabilen son kurtuluş gemisi.',
+      unlocksPlanet: 'umbra9',
+      warpTarget: 'umbra9',
+      description: 'Aegis-7 savaş enkazından elde edilen kuantum teknolojisiyle 4. Gezegen Umbra-9 karanlık sektörüne sıçrayan zırhlı kruvazör.',
       stages: [
         {
           id: 'mk3_hull',
@@ -343,8 +343,33 @@ window.GameData = (() => {
         },
         {
           id: 'mk3_warp',
-          name: 'Hiper-Sıçrama Motoru (Eve Dönüş)',
+          name: 'Gölge Sektör Sıçrama Motoru (Umbra-9)',
           cost: { circuit: 10, quantumCore: 6, cryoCore: 5, neutronAlloy: 4 }
+        }
+      ]
+    },
+    {
+      id: 'mk4',
+      name: 'Hiper-Sıçrama Gemisi (Mk.IV)',
+      planetRequired: 'umbra9',
+      unlocksPlanet: null,
+      warpTarget: 'home',
+      description: 'Umbra-9 karanlık sektöründen çıkarılan Gölge Alaşımı ve Plazma Çekirdekleriyle inşa edilen, Eve Dönüş hiper-sıçramasını başlatan nihai gemi.',
+      stages: [
+        {
+          id: 'mk4_hull',
+          name: 'Gölge Zırhlı Hiper-Gövde',
+          cost: { titanium: 14, circuit: 12, umbraAlloy: 5 }
+        },
+        {
+          id: 'mk4_core',
+          name: 'Plazma Füzyon Çekirdeği',
+          cost: { circuit: 14, titanium: 10, plasmaCell: 5, umbraAlloy: 4 }
+        },
+        {
+          id: 'mk4_hyperdrive',
+          name: 'Yıldızlararası Eve Dönüş Motoru',
+          cost: { titanium: 14, circuit: 14, umbraAlloy: 6, plasmaCell: 6, quantumCore: 4 }
         }
       ]
     }
@@ -714,6 +739,14 @@ window.GameData = (() => {
     }
   };
 
+  // One-time late-midgame Hangar upgrade unlocking a 2nd concurrent active attachment slot
+  const ATTACHMENT_SLOT_UPGRADE = {
+    id: 'dualAttachmentSlot',
+    name: 'Çift Kanca Yuvası',
+    desc: 'Tek seferlik ağır şasi modifikasyonu: Aynı anda 2 aktif kanca eklentisini (ör. Kazıcı Uç + Sonar Modülü) birlikte kullanmanı sağlar.',
+    cost: { titanium: 10, circuit: 8, neutronAlloy: 3, quantumCore: 3 }
+  };
+
   // Refinery Recipes (Guaranteed Net Loss on Synthesis -> Dismantle: 8 Common Cost vs 3-5 Common Yield)
   const REFINERY = {
     commonRecipes: [
@@ -834,7 +867,7 @@ window.GameData = (() => {
       id: 'homebound',
       icon: 'home',
       name: 'Eve Dönüş',
-      desc: 'Mk.III gemisini tamamlayıp Eve Dönüş final ekranına ulaş.'
+      desc: 'Mk.IV Hiper-Sıçrama Gemisini tamamlayıp Eve Dönüş final ekranına ulaş.'
     }
   ];
 
@@ -880,6 +913,7 @@ window.GameData = (() => {
     UPGRADES,
     ABILITIES,
     HOOK_ATTACHMENTS,
+    ATTACHMENT_SLOT_UPGRADE,
     REFINERY,
     REPAIR_COST_FULL,
     REPAIR_COST_HALF,

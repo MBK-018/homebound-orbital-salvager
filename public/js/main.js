@@ -24,6 +24,7 @@
   }
 
   function getDefaultShipView() {
+    if (window.GameStorage.isShipComplete(state, 'mk3')) return 'mk4';
     if (window.GameStorage.isShipComplete(state, 'mk2')) return 'mk3';
     if (window.GameStorage.isShipComplete(state, 'mk1')) return 'mk2';
     return 'mk1';
@@ -73,10 +74,13 @@
     btnSelectMk1: document.getElementById('btnSelectMk1'),
     btnSelectMk2: document.getElementById('btnSelectMk2'),
     btnSelectMk3: document.getElementById('btnSelectMk3'),
+    btnSelectMk4: document.getElementById('btnSelectMk4'),
 
     upgradesGrid: document.getElementById('upgradesGrid'),
     abilitiesGrid: document.getElementById('abilitiesGrid'),
     attachmentSlotBar: document.getElementById('attachmentSlotBar'),
+    dualSlotUpgradeContainer: document.getElementById('dualSlotUpgradeContainer'),
+    attachmentsSectionHeading: document.getElementById('attachmentsSectionHeading'),
     attachmentsGrid: document.getElementById('attachmentsGrid'),
 
     refineryPlanetBadge: document.getElementById('refineryPlanetBadge'),
@@ -118,9 +122,13 @@
     buffRepairKitCount: document.getElementById('buffRepairKitCount'),
     buffBlastArmor: document.getElementById('buffBlastArmor'),
     buffBlastArmorCount: document.getElementById('buffBlastArmorCount'),
-    buffEquippedAttachment: document.getElementById('buffEquippedAttachment'),
-    buffAttachmentIcon: document.getElementById('buffAttachmentIcon'),
-    buffAttachmentLabel: document.getElementById('buffAttachmentLabel'),
+    buffEquippedAttachments: document.getElementById('buffEquippedAttachments'),
+    hudStormCompass: document.getElementById('hudStormCompass'),
+    stormArrowSvg: document.getElementById('stormArrowSvg'),
+    stormLabel: document.getElementById('stormLabel'),
+    stormDirCode: document.getElementById('stormDirCode'),
+    stormLevelText: document.getElementById('stormLevelText'),
+    stormBars: document.getElementById('stormBars'),
 
     hudHazardBox: document.getElementById('hudHazardBox'),
     hudHazardTitle: document.getElementById('hudHazardTitle'),
@@ -752,6 +760,8 @@
     for (const [attId, attDef] of Object.entries(window.GameData.HOOK_ATTACHMENTS || {})) {
       state.attachments[attId] = attDef.maxLevel || 3;
     }
+    state.dualAttachmentSlot = true;
+    state.equippedAttachments = ['drill', 'sonar'];
     state.equippedAttachment = 'drill';
     state.consumables.emergencyRepairKit = 3;
     for (const matId of Object.keys(state.inventory)) {
@@ -781,9 +791,15 @@
         },
         {
           label: T('modal_sb_mk3'),
+          icon: 'rocket',
+          cls: 'btn btn-primary',
+          onClick: () => triggerWarpJump('mk3', 'umbra9')
+        },
+        {
+          label: T('modal_sb_mk4'),
           icon: 'home',
           cls: 'btn btn-build',
-          onClick: () => triggerWarpJump('mk3', 'home')
+          onClick: () => triggerWarpJump('mk4', 'home')
         },
         {
           label: T('btn_close'),
@@ -1031,7 +1047,8 @@
       });
     });
 
-    [el.btnSelectMk1, el.btnSelectMk2, el.btnSelectMk3].forEach((btn) => {
+    [el.btnSelectMk1, el.btnSelectMk2, el.btnSelectMk3, el.btnSelectMk4].forEach((btn) => {
+      if (!btn) return;
       btn.addEventListener('click', () => {
         window.SoundFX.uiClick();
         selectedShipView = btn.dataset.ship;
@@ -1399,6 +1416,7 @@
     el.btnSelectMk1.classList.toggle('active', ship.id === 'mk1');
     el.btnSelectMk2.classList.toggle('active', ship.id === 'mk2');
     el.btnSelectMk3.classList.toggle('active', ship.id === 'mk3');
+    if (el.btnSelectMk4) el.btnSelectMk4.classList.toggle('active', ship.id === 'mk4');
 
     el.shipTitle.textContent = sName;
     el.shipDesc.textContent = sDesc;
@@ -1409,12 +1427,17 @@
 
     const mk1Complete = window.GameStorage.isShipComplete(state, 'mk1');
     const mk2Complete = window.GameStorage.isShipComplete(state, 'mk2');
-    const shipLocked = (ship.id === 'mk2' && !mk1Complete) || (ship.id === 'mk3' && !mk2Complete);
+    const mk3Complete = window.GameStorage.isShipComplete(state, 'mk3');
+    const shipLocked = (ship.id === 'mk2' && !mk1Complete)
+      || (ship.id === 'mk3' && !mk2Complete)
+      || (ship.id === 'mk4' && !mk3Complete);
 
     if (builtCount === ship.stages.length) {
       const targetLabel = ship.warpTarget === 'cryopyre'
         ? T('ship_jump_cryo')
-        : (ship.warpTarget === 'aegis7' ? T('ship_jump_aegis') : T('ship_jump_home'));
+        : (ship.warpTarget === 'aegis7'
+          ? T('ship_jump_aegis')
+          : (ship.warpTarget === 'umbra9' ? T('ship_jump_umbra') : T('ship_jump_home')));
       el.shipStatusFooter.innerHTML = `
         <span class="icon-inline" style="color:var(--accent-teal);font-weight:700">${window.Icons.svg('check', 14)}<span>${T('ship_completed', { ship: sName })}</span></span>
         <button class="btn btn-sm btn-build" id="btnShipWarpLaunch">${window.Icons.svg('rocket', 13)}<span>${targetLabel}</span></button>
@@ -1426,7 +1449,9 @@
     } else if (shipLocked) {
       el.shipStatusFooter.innerHTML = ship.id === 'mk2'
         ? `<span class="icon-inline" style="color:var(--accent-amber-hi)">${window.Icons.svg('alert', 14)}<span>${T('ship_lock_mk2')}</span></span>`
-        : `<span class="icon-inline" style="color:var(--accent-amber-hi)">${window.Icons.svg('alert', 14)}<span>${T('ship_lock_mk3')}</span></span>`;
+        : (ship.id === 'mk3'
+          ? `<span class="icon-inline" style="color:var(--accent-amber-hi)">${window.Icons.svg('alert', 14)}<span>${T('ship_lock_mk3')}</span></span>`
+          : `<span class="icon-inline" style="color:var(--accent-amber-hi)">${window.Icons.svg('alert', 14)}<span>${T('ship_lock_mk4')}</span></span>`);
     } else {
       el.shipStatusFooter.innerHTML = `<span>${T('ship_build_hint')}</span>`;
     }
@@ -1487,15 +1512,14 @@
 
     if (shipDone && ship.unlocksPlanet && !state.unlockedPlanets.includes(ship.unlocksPlanet)) {
       state.unlockedPlanets.push(ship.unlocksPlanet);
-      const nextShipId = ship.id === 'mk1' ? 'mk2' : 'mk3';
+      const nextShipId = ship.id === 'mk1' ? 'mk2' : (ship.id === 'mk2' ? 'mk3' : 'mk4');
       selectedShipView = nextShipId;
       const targetPlanet = window.GameData.PLANETS[ship.unlocksPlanet];
       const sName = window.I18n ? window.I18n.shipName(ship.id) : ship.name;
       window.GameStorage.save(state);
       renderAllHangar();
 
-      const sceneId = ship.id === 'mk1' ? 'mk1_complete' : 'mk2_complete';
-      playStoryCutscene(sceneId, () => {
+      const openPlanetModal = () => {
         showModal({
           eyebrow: T('modal_planet_eyebrow'),
           title: T('modal_planet_title', { ship: sName, planet: targetPlanet.name }),
@@ -1514,14 +1538,18 @@
             }
           ]
         });
-      });
+      };
+
+      const sceneId = ship.id === 'mk1' ? 'mk1_complete' : (ship.id === 'mk2' ? 'mk2_complete' : null);
+      if (sceneId) {
+        playStoryCutscene(sceneId, openPlanetModal);
+      } else {
+        openPlanetModal();
+      }
       return;
     }
 
-    if (shipDone && ship.id === 'mk3') {
-      if (!state.unlockedPlanets.includes('umbra9')) {
-        state.unlockedPlanets.push('umbra9');
-      }
+    if (shipDone && ship.id === 'mk4') {
       window.GameStorage.save(state);
       renderAllHangar();
 
@@ -1818,51 +1846,133 @@
     renderAllHangar();
   }
 
-  // ==================== MODULAR HOOK ATTACHMENTS (v2.0) ====================
+  // ==================== MODULAR HOOK ATTACHMENTS (v2.0 + DUAL SLOT) ====================
 
   function renderAttachments() {
     if (!el.attachmentsGrid || !el.attachmentSlotBar) return;
     if (!state.attachments) state.attachments = { drill: 0, sonar: 0 };
 
     const registry = window.GameData.HOOK_ATTACHMENTS || {};
-    const equippedId = state.equippedAttachment && registry[state.equippedAttachment] && (state.attachments[state.equippedAttachment] || 0) >= 1
-      ? state.equippedAttachment
-      : null;
+    const maxSlots = window.GameStorage.getMaxAttachmentSlots(state);
+    const equippedIds = window.GameStorage.getEquippedAttachments(state);
+    state.equippedAttachments = [...equippedIds];
+    state.equippedAttachment = equippedIds[0] || null;
 
-    if (equippedId) {
-      const def = registry[equippedId];
-      const lvl = state.attachments[equippedId] || 1;
-      const attName = window.I18n ? window.I18n.attachmentName(equippedId) : def.name;
+    if (el.attachmentsSectionHeading) {
+      el.attachmentsSectionHeading.textContent = T('sec_attachments', { cur: equippedIds.length, max: maxSlots });
+    }
+
+    if (equippedIds.length > 0) {
       el.attachmentSlotBar.classList.remove('is-empty');
+      const chipsHtml = equippedIds.map((id) => {
+        const def = registry[id];
+        const lvl = state.attachments[id] || 1;
+        const attName = window.I18n ? window.I18n.attachmentName(id) : def.name;
+        return `
+          <span class="slot-chip">
+            ${window.Icons.svg(def.icon, 14)}
+            <span>${T('att_slot_active', { name: attName, lvl })}</span>
+            <button type="button" class="slot-chip-x" data-unequip-att="${id}" title="${T('btn_unequip')}">×</button>
+          </span>
+        `;
+      }).join('');
+      const emptyChips = maxSlots > equippedIds.length
+        ? `<span class="slot-chip empty-slot-chip">+ ${T('btn_equip')} (${equippedIds.length}/${maxSlots})</span>`
+        : '';
+
       el.attachmentSlotBar.innerHTML = `
         <div class="attachment-slot-meta">
-          <div class="attachment-slot-icon">${window.Icons.svg(def.icon, 18)}</div>
+          <div class="attachment-slot-icon">${window.Icons.svg(registry[equippedIds[0]].icon, 18)}</div>
           <div>
-            <div class="attachment-slot-eyebrow">${T('att_slot_label')}</div>
-            <div class="attachment-slot-val">${T('att_slot_active', { name: attName, lvl })}</div>
+            <div class="attachment-slot-eyebrow">${T('att_slot_label', { cur: equippedIds.length, max: maxSlots })}</div>
+            <div class="slot-chip-list">${chipsHtml}${emptyChips}</div>
           </div>
         </div>
-        <button class="btn btn-sm btn-unequip" id="btnSlotUnequip" type="button">${T('btn_unequip')}</button>
+        <button class="btn btn-sm btn-unequip" id="btnSlotUnequipAll" type="button">${T('btn_unequip')}</button>
       `;
-      const btnU = document.getElementById('btnSlotUnequip');
-      if (btnU) btnU.addEventListener('click', () => unequipAttachment());
+      const btnUAll = document.getElementById('btnSlotUnequipAll');
+      if (btnUAll) btnUAll.addEventListener('click', () => unequipAttachment(null));
+      el.attachmentSlotBar.querySelectorAll('[data-unequip-att]').forEach((btn) => {
+        btn.addEventListener('click', () => unequipAttachment(btn.dataset.unequipAtt));
+      });
     } else {
       el.attachmentSlotBar.classList.add('is-empty');
       el.attachmentSlotBar.innerHTML = `
         <div class="attachment-slot-meta">
           <div class="attachment-slot-icon">${window.Icons.svg('attachment', 18)}</div>
           <div>
-            <div class="attachment-slot-eyebrow">${T('att_slot_label')}</div>
+            <div class="attachment-slot-eyebrow">${T('att_slot_label', { cur: 0, max: maxSlots })}</div>
             <div class="attachment-slot-val">${T('att_slot_empty')}</div>
           </div>
         </div>
       `;
     }
 
+    // One-Time Dual Attachment Slot Upgrade Card
+    if (el.dualSlotUpgradeContainer && window.GameData.ATTACHMENT_SLOT_UPGRADE) {
+      const slotDef = window.GameData.ATTACHMENT_SLOT_UPGRADE;
+      const unlocked = !!state.dualAttachmentSlot;
+      const affordable = !unlocked && window.GameStorage.canAfford(state.inventory, slotDef.cost);
+      const chips = Object.entries(slotDef.cost).map(([matId, req]) => {
+        const mName = window.I18n ? window.I18n.matName(matId) : window.GameData.MATERIALS[matId].name;
+        const have = state.inventory[matId] || 0;
+        return `<span class="cost-chip ${unlocked || have >= req ? 'met' : ''}">${mName}: ${unlocked ? req : have}/${req}</span>`;
+      }).join('');
+
+      const sbToggleHtml = state.isSandbox ? `
+        <div class="sandbox-step-btns">
+          <button class="btn-sandbox-step" id="btnSbDualOff" ${!unlocked ? 'disabled' : ''}>1</button>
+          <button class="btn-sandbox-step" id="btnSbDualOn" ${unlocked ? 'disabled' : ''}>2</button>
+        </div>
+      ` : '';
+
+      el.dualSlotUpgradeContainer.innerHTML = `
+        <div class="dual-slot-card ${unlocked ? 'unlocked' : ''}">
+          <div class="dual-slot-info">
+            <div class="upgrade-title icon-inline">
+              ${window.Icons.svg('bolt', 16)}
+              <span>${T('att_dual_title')}</span>
+              <span class="ability-tag ${unlocked ? '' : 'passive'}">${unlocked ? T('att_dual_unlocked') : T('att_dual_locked')}</span>
+            </div>
+            <div class="upgrade-desc">${T('att_dual_desc')}</div>
+            ${unlocked ? '' : `<div class="cost-row">${chips}</div>`}
+          </div>
+          <div class="dual-slot-actions">
+            ${unlocked
+              ? `<span class="stage-status done">${window.Icons.svg('check', 12)}<span>${T('att_dual_unlocked')}</span></span>`
+              : `<button class="btn btn-sm ${affordable ? 'btn-build' : ''}" id="btnBuyDualSlot" type="button" ${affordable ? '' : 'disabled'}>${affordable ? T('att_dual_btn') : T('btn_missing_mat')}</button>`
+            }
+            ${sbToggleHtml}
+          </div>
+        </div>
+      `;
+
+      const btnBuyDual = document.getElementById('btnBuyDualSlot');
+      if (btnBuyDual) btnBuyDual.addEventListener('click', buyDualAttachmentSlot);
+      const btnSbOff = document.getElementById('btnSbDualOff');
+      if (btnSbOff) {
+        btnSbOff.addEventListener('click', () => {
+          state.dualAttachmentSlot = false;
+          state.equippedAttachments = window.GameStorage.getEquippedAttachments(state).slice(0, 1);
+          state.equippedAttachment = state.equippedAttachments[0] || null;
+          window.SoundFX.uiClick();
+          renderAllHangar();
+        });
+      }
+      const btnSbOn = document.getElementById('btnSbDualOn');
+      if (btnSbOn) {
+        btnSbOn.addEventListener('click', () => {
+          state.dualAttachmentSlot = true;
+          window.SoundFX.uiClick();
+          renderAllHangar();
+        });
+      }
+    }
+
     const list = Object.values(registry);
     el.attachmentsGrid.innerHTML = list.map((att) => {
       const curLvl = (state.attachments && state.attachments[att.id]) || 0;
-      const isEquipped = equippedId === att.id;
+      const isEquipped = equippedIds.includes(att.id);
       const curCfg = curLvl > 0 ? att.levels[curLvl - 1] : null;
       const nextCfg = curLvl < att.maxLevel ? att.levels[curLvl] : null;
       const attName = window.I18n ? window.I18n.attachmentName(att.id) : att.name;
@@ -1949,7 +2059,7 @@
       btn.addEventListener('click', () => equipAttachment(btn.dataset.equipAtt));
     });
     el.attachmentsGrid.querySelectorAll('[data-unequip-att]').forEach((btn) => {
-      btn.addEventListener('click', () => unequipAttachment());
+      btn.addEventListener('click', () => unequipAttachment(btn.dataset.unequipAtt));
     });
 
     if (state.isSandbox) {
@@ -1962,17 +2072,33 @@
           const next = Math.max(0, Math.min(att.maxLevel, cur + dir));
           if (next !== cur) {
             state.attachments[att.id] = next;
-            if (next === 0 && state.equippedAttachment === att.id) {
-              state.equippedAttachment = null;
-            } else if (cur === 0 && next > 0 && !state.equippedAttachment) {
-              state.equippedAttachment = att.id;
+            const eq = window.GameStorage.getEquippedAttachments(state);
+            if (next === 0) {
+              state.equippedAttachments = eq.filter(id => id !== att.id);
+            } else if (cur === 0 && next > 0 && eq.length < maxSlots && !eq.includes(att.id)) {
+              state.equippedAttachments = [...eq, att.id];
+            } else {
+              state.equippedAttachments = eq;
             }
+            state.equippedAttachment = state.equippedAttachments[0] || null;
             window.SoundFX.uiClick();
             renderAllHangar();
           }
         });
       });
     }
+  }
+
+  function buyDualAttachmentSlot() {
+    const slotDef = window.GameData.ATTACHMENT_SLOT_UPGRADE;
+    if (!slotDef || state.dualAttachmentSlot) return;
+    if (!window.GameStorage.canAfford(state.inventory, slotDef.cost)) return;
+
+    window.GameStorage.spend(state.inventory, slotDef.cost);
+    state.dualAttachmentSlot = true;
+    window.SoundFX.upgradeBuy();
+    window.GameStorage.save(state);
+    renderAllHangar();
   }
 
   function buyOrUpgradeAttachment(attId) {
@@ -1985,9 +2111,12 @@
 
     window.GameStorage.spend(state.inventory, nextCfg.cost);
     state.attachments[attId] = nextCfg.level;
-    // Automatically equip on first purchase if the active slot is currently empty
-    if (curLvl === 0 && !state.equippedAttachment) {
-      state.equippedAttachment = attId;
+    // Automatically equip on first purchase if an active slot is free
+    const eq = window.GameStorage.getEquippedAttachments(state);
+    const maxSlots = window.GameStorage.getMaxAttachmentSlots(state);
+    if (curLvl === 0 && eq.length < maxSlots && !eq.includes(attId)) {
+      state.equippedAttachments = [...eq, attId];
+      state.equippedAttachment = state.equippedAttachments[0] || null;
     }
     window.SoundFX.upgradeBuy();
     window.GameStorage.save(state);
@@ -1999,15 +2128,28 @@
     if (!att) return;
     const curLvl = (state.attachments && state.attachments[attId]) || 0;
     if (curLvl < 1) return;
-    state.equippedAttachment = attId;
+    const eq = window.GameStorage.getEquippedAttachments(state);
+    if (eq.includes(attId)) return;
+
+    const maxSlots = window.GameStorage.getMaxAttachmentSlots(state);
+    if (eq.length < maxSlots) {
+      eq.push(attId);
+    } else {
+      eq[maxSlots - 1] = attId;
+    }
+    state.equippedAttachments = eq;
+    state.equippedAttachment = eq[0] || null;
     window.SoundFX.uiClick();
     window.GameStorage.save(state);
     renderAllHangar();
   }
 
-  function unequipAttachment() {
-    if (!state.equippedAttachment) return;
-    state.equippedAttachment = null;
+  function unequipAttachment(attId) {
+    const eq = window.GameStorage.getEquippedAttachments(state);
+    if (eq.length === 0) return;
+    const next = attId ? eq.filter(id => id !== attId) : [];
+    state.equippedAttachments = next;
+    state.equippedAttachment = next[0] || null;
     window.SoundFX.uiClick();
     window.GameStorage.save(state);
     renderAllHangar();
@@ -2171,8 +2313,8 @@
     el.starMapContainer.querySelectorAll('.map-node.clickable').forEach((node) => {
       node.addEventListener('click', () => {
         const pid = node.dataset.planet;
-        if (pid === 'home' && window.GameStorage.isShipComplete(state, 'mk3')) {
-          triggerWarpJump('mk3', 'home');
+        if (pid === 'home' && window.GameStorage.isShipComplete(state, 'mk4')) {
+          triggerWarpJump('mk4', 'home');
         } else if (pid && state.unlockedPlanets.includes(pid) && pid !== state.currentPlanet) {
           travelToPlanet(pid);
         }
@@ -2217,9 +2359,11 @@
 
   function travelToPlanet(planetId) {
     if (!state.unlockedPlanets.includes(planetId)) return;
-    const shipId = window.GameStorage.isShipComplete(state, 'mk3')
-      ? 'mk3'
-      : (window.GameStorage.isShipComplete(state, 'mk2') ? 'mk2' : 'mk1');
+    const shipId = window.GameStorage.isShipComplete(state, 'mk4')
+      ? 'mk4'
+      : (window.GameStorage.isShipComplete(state, 'mk3')
+        ? 'mk3'
+        : (window.GameStorage.isShipComplete(state, 'mk2') ? 'mk2' : 'mk1'));
     triggerWarpJump(shipId, planetId);
   }
 
@@ -2335,19 +2479,52 @@
       el.buffBlastArmor.classList.add('hidden');
     }
 
-    if (el.buffEquippedAttachment) {
-      const attDef = snap.equippedAttachment && window.GameData.HOOK_ATTACHMENTS
-        ? window.GameData.HOOK_ATTACHMENTS[snap.equippedAttachment]
-        : null;
-      if (attDef && snap.equippedAttachmentLevel >= 1) {
-        const shortName = window.I18n ? window.I18n.attachmentShort(attDef.id) : attDef.shortName;
-        const fullName = window.I18n ? window.I18n.attachmentName(attDef.id) : attDef.name;
-        el.buffAttachmentIcon.innerHTML = window.Icons.svg(attDef.icon, 12);
-        el.buffAttachmentLabel.textContent = T('hud_att_badge', { short: shortName, lvl: snap.equippedAttachmentLevel });
-        el.buffEquippedAttachment.title = T('att_slot_active', { name: fullName, lvl: snap.equippedAttachmentLevel });
-        el.buffEquippedAttachment.classList.remove('hidden');
+    if (el.buffEquippedAttachments) {
+      const list = Array.isArray(snap.equippedAttachments) ? snap.equippedAttachments : [];
+      if (list.length > 0 && window.GameData.HOOK_ATTACHMENTS) {
+        const keySig = list.map(a => `${a.id}:${a.level}`).join(',') + ':' + (window.I18n ? window.I18n.getLang() : 'tr');
+        if (el.buffEquippedAttachments.dataset.sig !== keySig) {
+          el.buffEquippedAttachments.dataset.sig = keySig;
+          el.buffEquippedAttachments.innerHTML = list.map((a) => {
+            const attDef = window.GameData.HOOK_ATTACHMENTS[a.id];
+            if (!attDef) return '';
+            const shortName = window.I18n ? window.I18n.attachmentShort(attDef.id) : attDef.shortName;
+            const fullName = window.I18n ? window.I18n.attachmentName(attDef.id) : attDef.name;
+            const title = T('att_slot_active', { name: fullName, lvl: a.level });
+            return `<div class="buff-pill buff-attachment" title="${title}">${window.Icons.svg(attDef.icon, 12)}<strong>${T('hud_att_badge', { short: shortName, lvl: a.level })}</strong></div>`;
+          }).join('');
+        }
+        el.buffEquippedAttachments.classList.remove('hidden');
       } else {
-        el.buffEquippedAttachment.classList.add('hidden');
+        el.buffEquippedAttachments.classList.add('hidden');
+      }
+    }
+
+    // Umbra-9 Global 8-Direction & 3-Intensity Storm Compass HUD
+    if (el.hudStormCompass) {
+      const st = snap.storm;
+      if (st && st.active) {
+        el.hudStormCompass.classList.remove('hidden', 'storm-lvl-1', 'storm-lvl-2', 'storm-lvl-3');
+        el.hudStormCompass.classList.add(`storm-lvl-${st.level}`);
+        el.hudStormCompass.classList.toggle('is-shifting', !!st.isTransitioning);
+        if (el.stormArrowSvg) {
+          el.stormArrowSvg.style.transform = `rotate(${st.angleDeg}deg)`;
+        }
+        if (el.stormLabel) {
+          el.stormLabel.textContent = st.isTransitioning ? T('hud_storm_shift') : T('hud_storm_label');
+        }
+        if (el.stormDirCode) {
+          el.stormDirCode.textContent = T(`storm_dir_${st.dirId}`);
+        }
+        if (el.stormLevelText) {
+          el.stormLevelText.textContent = T(`hud_storm_lvl${st.level}`);
+        }
+        if (el.stormBars) {
+          const bars = el.stormBars.querySelectorAll('i');
+          bars.forEach((b, idx) => b.classList.toggle('on', idx < st.level));
+        }
+      } else {
+        el.hudStormCompass.classList.add('hidden');
       }
     }
 

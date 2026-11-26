@@ -63,14 +63,17 @@ window.I18n = (() => {
       // Shipyard
       ship_pill_mk1: 'Mk.I Kapsül',
       ship_pill_mk2: 'Mk.II Mekik',
-      ship_pill_mk3: 'Mk.III Hiper',
+      ship_pill_mk3: 'Mk.III Kruvazör',
+      ship_pill_mk4: 'Mk.IV Hiper',
       ship_stages_title: 'İnşa Aşamaları',
       ship_completed: '{ship} Tamamlandı',
       ship_jump_cryo: "Cryo-Pyre'a Sıçra",
       ship_jump_aegis: "Aegis-7'ye Sıçra",
+      ship_jump_umbra: "Umbra-9'a Sıçra",
       ship_jump_home: 'Eve Dönüş Sıçraması Başlat',
       ship_lock_mk2: "Önce Aethel'de Kaçış Kapsülü (Mk.I) inşasını tamamla.",
       ship_lock_mk3: "Önce Cryo-Pyre'da Yıldızlararası Mekik (Mk.II) inşasını tamamla.",
+      ship_lock_mk4: "Önce Aegis-7'de Derin Sektör Kruvazörü (Mk.III) inşasını tamamla.",
       ship_build_hint: 'Gemi inşası ağırlıklı olarak Yörünge teknolojileri + Çekirdek zırhı gerektirir.',
       stage_built: 'İNŞA EDİLDİ',
       stage_locked: 'KİLİTLİ',
@@ -101,10 +104,15 @@ window.I18n = (() => {
       state_closed: 'KAPALI',
 
       // Hook Attachments (v2.0 Modular System)
-      sec_attachments: 'Modüler Kanca Eklentileri (1 Aktif Yuva)',
-      att_slot_label: 'AKTİF EKLENTİ YUVASI',
-      att_slot_empty: 'BOŞ YUVA — Görev öncesi satın aldığın bir eklentiyi ücretsiz takabilirsin.',
-      att_slot_active: '{name} (Sv.{lvl}) — Kancaya Takılı',
+      sec_attachments: 'Modüler Kanca Eklentileri ({cur}/{max} Aktif Yuva)',
+      att_slot_label: 'AKTİF EKLENTİ YUVALARI ({cur}/{max})',
+      att_slot_empty: 'BOŞ YUVA — Görev öncesi satın aldığın eklentileri ücretsiz takabilirsin.',
+      att_slot_active: '{name} (Sv.{lvl})',
+      att_dual_title: 'Çift Kanca Yuvası (2. Aktif Slot)',
+      att_dual_desc: 'Tek seferlik ağır şasi modifikasyonu: Aynı anda 2 aktif kanca eklentisini (ör. Kazıcı Uç + Sonar Modülü) birlikte kullanmanı sağlar.',
+      att_dual_unlocked: 'AÇIK // 2 AKTİF YUVA',
+      att_dual_locked: 'KİLİTLİ // 1 YUVA',
+      att_dual_btn: '2. YUVAYI AÇ',
       att_not_owned: 'Satın Alınmadı (Sv.0)',
       att_equipped_tag: 'TAKILI',
       att_owned_tag: 'ENVANTERDE',
@@ -121,7 +129,7 @@ window.I18n = (() => {
 
       // Refinery & Workshop
       ref_title: 'Malzeme Rafinerisi (Dönüştürme & Sentez)',
-      ref_sub: 'Fazla ortak malzemeleri dönüştür veya seçili gezegenin özel elementini sentezle.',
+      ref_sub: "Fazla ortak malzemeleri dönüştür veya seçili gezegenin özel elementini sentezle. Diğer gezegenlerin özel elementlerini sentezlemek için Yıldız Haritası'ndan ilgili gezegeni seçin.",
       ref_planet_badge: 'SEÇİLİ GEZEGEN: {planet}',
       ref_synth_name: '{mat} Sentezi',
       ref_synth_desc: '{planet} gezegenine özgü {mat} elementini rafineride üret.',
@@ -155,10 +163,10 @@ window.I18n = (() => {
       map_here: '[AKTİF KONUM]',
       map_home: 'EVE DÖNÜŞ',
       map_home_ready: 'Sıçramaya Hazır',
-      map_home_req: 'Mk.III Gemi Gerekli',
+      map_home_req: 'Mk.IV Gemi Gerekli',
       map_mk1_req: 'Mk.I Kapsül Gerekli',
       map_mk2_req: 'Mk.II Mekik Gerekli',
-      map_mk3_req: 'Mk.III Gemi Gerekli',
+      map_mk3_req: 'Mk.III Kruvazör Gerekli',
       map_aethel_sub: 'Kristal & Nav. Çipi',
       map_cryo_sub: 'Magma & Kriyo',
       map_aegis_sub: 'Nötron & Kuantum',
@@ -195,6 +203,19 @@ window.I18n = (() => {
       hud_safe: 'GÜVENLİ',
       hud_umbra_storm: 'GÖLGE FIRTINASI // KARANLIK',
       hud_umbra_geysers: 'GÖLGE FIRTINASI // GAYZER',
+      hud_storm_label: 'FIRTINA',
+      hud_storm_shift: 'YÖN DEĞİŞİYOR',
+      hud_storm_lvl1: 'HAFİF',
+      hud_storm_lvl2: 'ORTA',
+      hud_storm_lvl3: 'ŞİDDETLİ',
+      storm_dir_N: 'K',
+      storm_dir_NE: 'KD',
+      storm_dir_E: 'D',
+      storm_dir_SE: 'GD',
+      storm_dir_S: 'G',
+      storm_dir_SW: 'GB',
+      storm_dir_W: 'B',
+      storm_dir_NW: 'KB',
       hud_sonar_ready: 'Sonar',
       hud_sonar_cd: '{sec}s',
       cv_umbra_core_warn: 'UMBRA-9 ÇEKİRDEK // [UYARI] KARANLIK, FIRTINA & GAYZER',
@@ -212,7 +233,7 @@ window.I18n = (() => {
       // Live Ship Tracker
       tracker_header: 'GEMİ İNŞA TAKİBİ',
       tracker_all_built: 'Tüm Gemiler İnşa Edildi!',
-      tracker_mk3_ready: 'Hiper-Sıçrama Gemisi (Mk.III) Hazır',
+      tracker_mk3_ready: 'Hiper-Sıçrama Gemisi (Mk.IV) Hazır',
       tracker_home_ready: 'EVE DÖNÜŞ HAZIR',
       tracker_hangar_ready: 'HANGARDA İNŞA HAZIR',
       tracker_stage: 'Aşama {cur}/{total}: {name}',
@@ -252,7 +273,7 @@ window.I18n = (() => {
       warp_planet_sub: 'Yörüngeye yaklaşılıyor...',
       finale_badge: 'HİPER-SIÇRAMA TAMAMLANDI // EVE HOŞ GELDİN',
       finale_title: 'EVE DÖNÜŞ BAŞARILDI!',
-      finale_story: "Aethel'in terk edilmiş madenlerinden, Cryo-Pyre'ın dondurucu yörüngesi ve lav denizlerinden, Aegis-7'nin mayınlı savaş enkazından sağ çıktın. <strong>Hiper-Sıçrama Gemisi (Mk.III)</strong> atmosfere süzülürken ufukta evinin mavi ışıkları beliriyor — sonunda ailene ve yuvana kavuştun.",
+      finale_story: "Aethel'in terk edilmiş madenlerinden, Cryo-Pyre'ın dondurucu yörüngesi ve lav denizlerinden, Aegis-7'nin mayınlı savaş enkazından ve Umbra-9'un gölge fırtınalarından sağ çıktın. <strong>Hiper-Sıçrama Gemisi (Mk.IV)</strong> atmosfere süzülürken ufukta evinin mavi ışıkları beliriyor — sonunda ailene ve yuvana kavuştun.",
       finale_continue: 'Oyuna Devam Et',
       finale_menu: 'Ana Menü',
       stat_runs: 'Tamamlanan Sefer',
@@ -297,7 +318,8 @@ window.I18n = (() => {
       modal_sb_warp_body: 'İstediğin Hiper-Sıçrama sinematiğini veya Eve Dönüş Final ekranını hikayeni etkilemeden doğrudan test edebilirsin:',
       modal_sb_mk1: 'Mk.I - Cryo-Pyre Warp',
       modal_sb_mk2: 'Mk.II - Aegis-7 Warp',
-      modal_sb_mk3: 'Mk.III - Eve Dönüş & Final',
+      modal_sb_mk3: 'Mk.III - Umbra-9 Warp',
+      modal_sb_mk4: 'Mk.IV - Eve Dönüş & Final',
 
       // Settings Modal (exact 6 items)
       settings_eyebrow: 'SİSTEM KONFİGÜRASYONU',
@@ -384,10 +406,12 @@ window.I18n = (() => {
       // Ship SVG blueprints
       cad_mk1: 'CAD-01 // KAÇIŞ KAPSÜLÜ',
       cad_mk2: 'CAD-02 // YILDIZLARARASI MEKİK',
-      cad_mk3: 'CAD-03 // HİPER-SIÇRAMA GEMİSİ',
+      cad_mk3: 'CAD-03 // DERİN SEKTÖR KRUVAZÖRÜ',
+      cad_mk4: 'CAD-04 // HİPER-SIÇRAMA GEMİSİ',
       plan_mk1: 'PLAN: KAÇIŞ KAPSÜLÜ MK.I // {done}/3 MODÜL',
       plan_mk2: 'PLAN: YILDIZLARARASI MEKİK MK.II // {done}/3 MODÜL',
-      plan_mk3: 'PLAN: HİPER-SIÇRAMA GEMİSİ MK.III // {done}/4 MODÜL'
+      plan_mk3: 'PLAN: DERİN SEKTÖR KRUVAZÖRÜ MK.III // {done}/4 MODÜL',
+      plan_mk4: 'PLAN: HİPER-SIÇRAMA GEMİSİ MK.IV // {done}/3 MODÜL'
     },
 
     en: {
@@ -448,14 +472,17 @@ window.I18n = (() => {
       // Shipyard
       ship_pill_mk1: 'Mk.I Pod',
       ship_pill_mk2: 'Mk.II Shuttle',
-      ship_pill_mk3: 'Mk.III Hyper',
+      ship_pill_mk3: 'Mk.III Cruiser',
+      ship_pill_mk4: 'Mk.IV Hyper',
       ship_stages_title: 'Build Stages',
       ship_completed: '{ship} Complete',
       ship_jump_cryo: 'Jump to Cryo-Pyre',
       ship_jump_aegis: 'Jump to Aegis-7',
+      ship_jump_umbra: 'Jump to Umbra-9',
       ship_jump_home: 'Launch Return Jump',
       ship_lock_mk2: 'Complete the Escape Pod (Mk.I) on Aethel first.',
       ship_lock_mk3: 'Complete the Interstellar Shuttle (Mk.II) on Cryo-Pyre first.',
+      ship_lock_mk4: 'Complete the Deep-Sector Cruiser (Mk.III) on Aegis-7 first.',
       ship_build_hint: 'Ship construction primarily requires Orbit tech plus Core armor metals.',
       stage_built: 'BUILT',
       stage_locked: 'LOCKED',
@@ -486,10 +513,15 @@ window.I18n = (() => {
       state_closed: 'OFF',
 
       // Hook Attachments (v2.0 Modular System)
-      sec_attachments: 'Modular Hook Attachments (1 Active Slot)',
-      att_slot_label: 'ACTIVE ATTACHMENT SLOT',
-      att_slot_empty: 'EMPTY SLOT — Equip any owned attachment for free before launching.',
-      att_slot_active: '{name} (Lv.{lvl}) — Equipped on Claw',
+      sec_attachments: 'Modular Hook Attachments ({cur}/{max} Active Slots)',
+      att_slot_label: 'ACTIVE ATTACHMENT SLOTS ({cur}/{max})',
+      att_slot_empty: 'EMPTY SLOT — Equip owned attachments for free before launching.',
+      att_slot_active: '{name} (Lv.{lvl})',
+      att_dual_title: 'Dual Attachment Slot (2nd Active Slot)',
+      att_dual_desc: 'One-time heavy chassis upgrade: lets you equip 2 active hook attachments simultaneously (e.g. Drill Bit + Sonar Module).',
+      att_dual_unlocked: 'UNLOCKED // 2 ACTIVE SLOTS',
+      att_dual_locked: 'LOCKED // 1 SLOT',
+      att_dual_btn: 'UNLOCK 2ND SLOT',
       att_not_owned: 'Not Owned (Lv.0)',
       att_equipped_tag: 'EQUIPPED',
       att_owned_tag: 'OWNED',
@@ -506,7 +538,7 @@ window.I18n = (() => {
 
       // Refinery & Workshop
       ref_title: 'Material Refinery (Convert & Synthesize)',
-      ref_sub: 'Convert surplus common materials or synthesize the active planet\'s rare element.',
+      ref_sub: "Convert surplus common materials or synthesize the active planet's rare element. Select the corresponding planet on the Star Map to synthesize other planets' unique elements.",
       ref_planet_badge: 'ACTIVE PLANET: {planet}',
       ref_synth_name: '{mat} Synthesis',
       ref_synth_desc: 'Synthesize {planet}\'s unique {mat} in the refinery.',
@@ -540,10 +572,10 @@ window.I18n = (() => {
       map_here: '[CURRENT]',
       map_home: 'RETURN HOME',
       map_home_ready: 'Ready to Jump',
-      map_home_req: 'Mk.III Ship Required',
+      map_home_req: 'Mk.IV Ship Required',
       map_mk1_req: 'Mk.I Pod Required',
       map_mk2_req: 'Mk.II Shuttle Required',
-      map_mk3_req: 'Mk.III Ship Required',
+      map_mk3_req: 'Mk.III Cruiser Required',
       map_aethel_sub: 'Crystal & Nav Chip',
       map_cryo_sub: 'Magma & Cryo',
       map_aegis_sub: 'Neutron & Quantum',
@@ -580,6 +612,19 @@ window.I18n = (() => {
       hud_safe: 'SAFE',
       hud_umbra_storm: 'SHADOW STORM // DARKNESS',
       hud_umbra_geysers: 'SHADOW STORM // GEYSERS',
+      hud_storm_label: 'STORM',
+      hud_storm_shift: 'SHIFTING',
+      hud_storm_lvl1: 'MILD',
+      hud_storm_lvl2: 'MODERATE',
+      hud_storm_lvl3: 'SEVERE',
+      storm_dir_N: 'N',
+      storm_dir_NE: 'NE',
+      storm_dir_E: 'E',
+      storm_dir_SE: 'SE',
+      storm_dir_S: 'S',
+      storm_dir_SW: 'SW',
+      storm_dir_W: 'W',
+      storm_dir_NW: 'NW',
       hud_sonar_ready: 'Sonar',
       hud_sonar_cd: '{sec}s',
       cv_umbra_core_warn: 'UMBRA-9 CORE // [WARNING] DARKNESS, STORMS & GEYSERS',
@@ -597,7 +642,7 @@ window.I18n = (() => {
       // Live Ship Tracker
       tracker_header: 'SHIP BUILD TRACKER',
       tracker_all_built: 'All Ships Complete!',
-      tracker_mk3_ready: 'Hyper-Jump Ship (Mk.III) Ready',
+      tracker_mk3_ready: 'Hyper-Jump Vessel (Mk.IV) Ready',
       tracker_home_ready: 'RETURN JUMP READY',
       tracker_hangar_ready: 'READY IN HANGAR',
       tracker_stage: 'Stage {cur}/{total}: {name}',
@@ -637,7 +682,7 @@ window.I18n = (() => {
       warp_planet_sub: 'Approaching orbit...',
       finale_badge: 'HYPER-JUMP COMPLETE // WELCOME HOME',
       finale_title: 'RETURN HOME ACHIEVED!',
-      finale_story: "You survived Aethel's abandoned mines, Cryo-Pyre's frozen orbit and magma depths, and Aegis-7's mined fleet graveyard. As the <strong>Hyper-Jump Ship (Mk.III)</strong> glides through the atmosphere, the blue lights of home appear on the horizon.",
+      finale_story: "You survived Aethel's abandoned mines, Cryo-Pyre's frozen orbit and magma depths, Aegis-7's mined fleet graveyard, and Umbra-9's shadow storms. As the <strong>Hyper-Jump Vessel (Mk.IV)</strong> glides through the atmosphere, the blue lights of home appear on the horizon.",
       finale_continue: 'Continue Playing',
       finale_menu: 'Main Menu',
       stat_runs: 'Completed Runs',
@@ -682,7 +727,8 @@ window.I18n = (() => {
       modal_sb_warp_body: 'Preview any hyper-jump cinematic or the ORBITWELD Finale screen without affecting your story save:',
       modal_sb_mk1: 'Mk.I - Cryo-Pyre Warp',
       modal_sb_mk2: 'Mk.II - Aegis-7 Warp',
-      modal_sb_mk3: 'Mk.III - Return Home Finale',
+      modal_sb_mk3: 'Mk.III - Umbra-9 Warp',
+      modal_sb_mk4: 'Mk.IV - Return Home Finale',
 
       // Settings Modal
       settings_eyebrow: 'SYSTEM CONFIGURATION',
@@ -769,10 +815,12 @@ window.I18n = (() => {
       // Ship SVG blueprints
       cad_mk1: 'CAD-01 // ESCAPE POD',
       cad_mk2: 'CAD-02 // INTERSTELLAR SHUTTLE',
-      cad_mk3: 'CAD-03 // HYPER-JUMP SHIP',
+      cad_mk3: 'CAD-03 // DEEP-SECTOR CRUISER',
+      cad_mk4: 'CAD-04 // HYPER-JUMP VESSEL',
       plan_mk1: 'PLAN: ESCAPE POD MK.I // {done}/3 MODULES',
       plan_mk2: 'PLAN: INTERSTELLAR SHUTTLE MK.II // {done}/3 MODULES',
-      plan_mk3: 'PLAN: HYPER-JUMP SHIP MK.III // {done}/4 MODULES'
+      plan_mk3: 'PLAN: DEEP-SECTOR CRUISER MK.III // {done}/4 MODULES',
+      plan_mk4: 'PLAN: HYPER-JUMP VESSEL MK.IV // {done}/3 MODULES'
     }
   };
 
@@ -809,7 +857,7 @@ window.I18n = (() => {
       },
       umbra9: {
         subtitle: 'Shadow Storm & Dark Sector',
-        description: 'Deep darkness, horizontal wind shear, and tidal geysers! Scan with Sonar Module to salvage Umbra Alloy & Plasma Core.'
+        description: 'Deep darkness, 8-direction shifting storm currents, and tidal geysers! Scan with Sonar Module to salvage Umbra Alloy & Plasma Core.'
       }
     },
     ships: {
@@ -822,8 +870,12 @@ window.I18n = (() => {
         description: 'Mid-class exploration shuttle combining Aethel and Cryo-Pyre tech to reach Aegis-7.'
       },
       mk3: {
-        name: 'Hyper-Jump Ship (Mk.III)',
-        description: 'Final salvation vessel uniting all three planets\' tech for the hyper-jump home.'
+        name: 'Deep-Sector Cruiser (Mk.III)',
+        description: 'Armored quantum cruiser built from Aegis-7 salvage to breach Sector 4: Umbra-9.'
+      },
+      mk4: {
+        name: 'Hyper-Jump Vessel (Mk.IV)',
+        description: 'Final interstellar return ship forged from Umbra Alloy and Plasma Cores to launch the hyper-jump home.'
       }
     },
     stages: {
@@ -836,7 +888,10 @@ window.I18n = (() => {
       mk3_hull: 'Neutron-Reinforced Main Hull',
       mk3_nav: 'Quantum Route & Star Matrix',
       mk3_reactor: 'Tri-Planet Fusion Reactor',
-      mk3_warp: 'Hyper-Jump Drive (Return Home)'
+      mk3_warp: 'Shadow-Sector Jump Drive (Umbra-9)',
+      mk4_hull: 'Shadow-Armored Hyper Hull',
+      mk4_core: 'Plasma Fusion Core',
+      mk4_hyperdrive: 'Interstellar Return Hyperdrive'
     },
     upgrades: {
       multiGrab: {
@@ -951,7 +1006,7 @@ window.I18n = (() => {
       minefield_master: { name: 'Minefield Master', desc: 'Finish a run on Aegis-7 without hitting any mine.' },
       loot_hunter: { name: 'Bounty Hunter', desc: 'Catch a Fast Cargo Drone or a Shining Crystal Vein.' },
       full_clear: { name: 'Full Clear', desc: 'Collect every salvageable item on a map before time runs out.' },
-      homebound: { name: 'Return Home', desc: 'Complete Mk.III and reach the ORBITWELD Finale screen.' }
+      homebound: { name: 'Return Home', desc: 'Complete Mk.IV and reach the ORBITWELD Finale screen.' }
     }
   };
 

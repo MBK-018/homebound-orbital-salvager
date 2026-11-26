@@ -18,6 +18,13 @@ window.WarpSequence = (() => {
       botColor: '#334155',
       glow: '#facc15'
     },
+    umbra9: {
+      title: '4. GEZEGEN: UMBRA-9',
+      subtitle: 'Gölge Fırtınası & Karanlık Sektöre Giriliyor...',
+      topColor: '#818cf8',
+      botColor: '#0f172a',
+      glow: '#818cf8'
+    },
     home: {
       title: 'EVE DÖNÜŞ — DÜNYA YÖRÜNGESİ',
       subtitle: 'Hiper-Sıçrama Tamamlandı! Eve Hoş Geldin...',
@@ -43,8 +50,8 @@ window.WarpSequence = (() => {
     const flameLen = 28 + thrustPower * 125 + Math.random() * 18;
     const grad = ctx.createLinearGradient(0, 0, -flameLen, 0);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, shipId === 'mk3' ? '#2dd4bf' : '#38bdf8');
-    grad.addColorStop(0.75, shipId === 'mk3' ? '#facc15' : '#a855f7');
+    grad.addColorStop(0.35, shipId === 'mk4' ? '#34d399' : (shipId === 'mk3' ? '#2dd4bf' : '#38bdf8'));
+    grad.addColorStop(0.75, shipId === 'mk4' ? '#818cf8' : (shipId === 'mk3' ? '#facc15' : '#a855f7'));
     grad.addColorStop(1, 'rgba(56,189,248,0)');
     ctx.fillStyle = grad;
 

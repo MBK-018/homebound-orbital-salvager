@@ -1268,6 +1268,219 @@ body.in-mission {
   opacity: 0.72;
 }
 
+.buff-attachments-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+/* ==================== UMBRA-9 GLOBAL STORM COMPASS HUD ==================== */
+.hud-storm-compass {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 11;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sharp);
+  background: rgba(11, 15, 24, 0.88);
+  border: 1px solid var(--border-steel-hi);
+  border-left: 3px solid #22c55e;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.hud-storm-compass.storm-lvl-1 {
+  border-left-color: #22c55e;
+  --storm-color: #22c55e;
+}
+
+.hud-storm-compass.storm-lvl-2 {
+  border-left-color: #f59e0b;
+  --storm-color: #f59e0b;
+}
+
+.hud-storm-compass.storm-lvl-3 {
+  border-left-color: #ef4444;
+  background: rgba(24, 12, 16, 0.92);
+  --storm-color: #ef4444;
+}
+
+.hud-storm-compass.is-shifting {
+  animation: stormShiftPulse 0.48s infinite alternate ease-in-out;
+}
+
+@keyframes stormShiftPulse {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+
+.storm-dial {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(8, 11, 18, 0.92);
+  border: 1.5px solid var(--storm-color, #22c55e);
+  display: grid;
+  place-items: center;
+  color: var(--storm-color, #22c55e);
+  flex-shrink: 0;
+}
+
+.storm-arrow-svg {
+  transition: transform 0.14s linear;
+  transform-origin: center center;
+}
+
+.storm-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 78px;
+}
+
+.storm-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.storm-lbl {
+  color: var(--text-muted);
+}
+
+.storm-dir-badge {
+  color: var(--storm-color, #22c55e);
+  padding: 0 5px;
+  border: 1px solid var(--storm-color, #22c55e);
+  background: rgba(10, 14, 22, 0.85);
+}
+
+.storm-bot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--storm-color, #22c55e);
+  letter-spacing: 0.04em;
+}
+
+.storm-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+}
+
+.storm-bars i {
+  display: block;
+  width: 4px;
+  border-radius: 1px;
+  background: rgba(148, 163, 184, 0.25);
+}
+
+.storm-bars i:nth-child(1) { height: 6px; }
+.storm-bars i:nth-child(2) { height: 9px; }
+.storm-bars i:nth-child(3) { height: 12px; }
+
+.storm-bars i.on {
+  background: var(--storm-color, #22c55e);
+}
+
+/* Dual Attachment Slot Upgrade & Slot Chips */
+.dual-slot-upgrade-wrap {
+  margin-bottom: 12px;
+}
+
+.dual-slot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: var(--radius-sharp);
+  background: linear-gradient(135deg, rgba(24, 20, 38, 0.92), rgba(14, 22, 32, 0.95));
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  border-left: 3px solid #818cf8;
+}
+
+.dual-slot-card.unlocked {
+  border-color: rgba(45, 212, 191, 0.5);
+  border-left-color: var(--accent-teal);
+  background: linear-gradient(135deg, rgba(13, 30, 32, 0.92), rgba(14, 22, 32, 0.95));
+}
+
+.dual-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 260px;
+}
+
+.dual-slot-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+
+.slot-chip-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sharp);
+  background: rgba(45, 212, 191, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.48);
+  color: #ccfbf1;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.slot-chip-x {
+  background: transparent;
+  border: 0;
+  color: #fda4af;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.slot-chip-x:hover {
+  color: #fecdd3;
+}
+
+.slot-chip.empty-slot-chip {
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px dashed var(--border-steel-hi);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
 /* Playable Center Canvas Area */
 .mission-canvas-wrap {
   position: relative;
@@ -2700,6 +2913,38 @@ kbd {
 
   .hud-ship-tracker.tracker-open {
     display: block;
+  }
+
+  .hud-storm-compass {
+    top: 6px;
+    left: 6px;
+    padding: 4px 7px;
+    gap: 6px;
+  }
+
+  .storm-dial {
+    width: 26px;
+    height: 26px;
+  }
+
+  .storm-arrow-svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .storm-meta {
+    min-width: 60px;
+    gap: 2px;
+  }
+
+  .storm-top-row {
+    font-size: 0.56rem;
+    gap: 5px;
+  }
+
+  .storm-bot-row {
+    font-size: 0.62rem;
+    gap: 5px;
   }
 
   /* Reserve 174px x 44px bottom-right safe area for 'Powered by Netlify' badge */

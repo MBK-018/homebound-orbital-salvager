@@ -195,7 +195,96 @@ window.ShipBlueprints = (() => {
       `;
     }
 
-    // Mk.III — Hiper-Sıçrama Gemisi (4 stages)
+    if (shipId === 'mk4') {
+      // Mk.IV — Interstellar Return Home Hyper-Jump Vessel (3 stages: mk4_hull, mk4_core, mk4_hyperdrive)
+      const hasHull = builtStages.includes('mk4_hull');
+      const hasCore = builtStages.includes('mk4_core');
+      const hasHyper = builtStages.includes('mk4_hyperdrive');
+      const doneCount = [hasHull, hasCore, hasHyper].filter(Boolean).length;
+
+      return `
+        <svg viewBox="0 0 360 210" class="ship-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hiper-Sıçrama Gemisi Mk.IV Teknik Plan">
+          <defs>
+            <linearGradient id="mk4HullGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#c7d2fe"/>
+              <stop offset="45%" stop-color="#4338ca"/>
+              <stop offset="100%" stop-color="#0f1224"/>
+            </linearGradient>
+            <linearGradient id="mk4Trim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#818cf8"/>
+              <stop offset="50%" stop-color="#2dd4bf"/>
+              <stop offset="100%" stop-color="#fbbf24"/>
+            </linearGradient>
+            <radialGradient id="mk4CoreGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="35%" stop-color="#34d399"/>
+              <stop offset="70%" stop-color="#818cf8"/>
+              <stop offset="100%" stop-color="#818cf8" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="mk4Flame" x1="1" y1="0.5" x2="0" y2="0.5">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="32%" stop-color="#34d399"/>
+              <stop offset="68%" stop-color="#818cf8"/>
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+
+          ${blueprintFrame('#818cf8', window.I18n ? window.I18n.t('cad_mk4') : 'CAD-04 // HİPER-SIÇRAMA GEMİSİ', 'L:58.4M')}
+
+          <!-- Stage 3: Twin Interstellar Hyper-Jump Rings & Tri-Thrusters -->
+          <g class="ship-part ${hasHyper ? 'built' : 'blueprint'}">
+            ${hasHyper ? `
+              <polygon points="68,88 2,105 68,122" fill="url(#mk4Flame)" class="thruster-flame"/>
+              <polygon points="84,42 12,38 84,56" fill="url(#mk4Flame)" class="thruster-flame"/>
+              <polygon points="84,154 12,172 84,168" fill="url(#mk4Flame)" class="thruster-flame"/>
+            ` : ''}
+            <ellipse cx="136" cy="105" rx="24" ry="80" fill="none"
+              stroke="${hasHyper ? '#818cf8' : 'rgba(129,140,248,0.36)'}"
+              stroke-width="${hasHyper ? '4.2' : '2'}" stroke-dasharray="${hasHyper ? 'none' : '7 5'}"/>
+            <ellipse cx="154" cy="105" rx="18" ry="68" fill="none"
+              stroke="${hasHyper ? '#2dd4bf' : 'rgba(45,212,191,0.34)'}"
+              stroke-width="${hasHyper ? '2.6' : '1.5'}" stroke-dasharray="${hasHyper ? 'none' : '5 5'}"/>
+            <polygon points="80,38 206,38 218,47 206,56 80,56"
+              fill="${hasHyper ? '#101426' : 'none'}" stroke="${hasHyper ? '#34d399' : 'rgba(52,211,153,0.4)'}"
+              stroke-width="1.8" stroke-dasharray="${hasHyper ? 'none' : '5 4'}"/>
+            <polygon points="80,154 206,154 218,163 206,172 80,172"
+              fill="${hasHyper ? '#101426' : 'none'}" stroke="${hasHyper ? '#34d399' : 'rgba(52,211,153,0.4)'}"
+              stroke-width="1.8" stroke-dasharray="${hasHyper ? 'none' : '5 4'}"/>
+          </g>
+
+          <!-- Stage 1: Shadow-Armored Hyper Hull & Delta Wings -->
+          <g class="ship-part ${hasHull ? 'built' : 'blueprint'}">
+            <path d="M68,86 L154,60 L276,72 L346,105 L276,138 L154,150 L68,124 L58,105 Z"
+              fill="${hasHull ? 'url(#mk4HullGrad)' : 'rgba(21,26,35,0.28)'}"
+              stroke="${hasHull ? 'url(#mk4Trim)' : 'rgba(129,140,248,0.45)'}"
+              stroke-width="2.3" stroke-dasharray="${hasHull ? 'none' : '6 4'}"/>
+            <path d="M132,68 L208,18 L272,74 Z"
+              fill="${hasHull ? '#171b33' : 'none'}" stroke="${hasHull ? '#818cf8' : 'rgba(129,140,248,0.38)'}"
+              stroke-width="1.8" stroke-dasharray="${hasHull ? 'none' : '5 4'}"/>
+            <path d="M132,142 L208,192 L272,136 Z"
+              fill="${hasHull ? '#171b33' : 'none'}" stroke="${hasHull ? '#818cf8' : 'rgba(129,140,248,0.38)'}"
+              stroke-width="1.8" stroke-dasharray="${hasHull ? 'none' : '5 4'}"/>
+            <path d="M254,90 L320,100 L320,110 L254,120 L268,105 Z"
+              fill="${hasHull ? '#0f2d32' : 'none'}"
+              stroke="${hasHull ? '#2dd4bf' : 'rgba(45,212,191,0.45)'}" stroke-width="1.7"/>
+          </g>
+
+          <!-- Stage 2: Plasma Fusion Core -->
+          <g class="ship-part ${hasCore ? 'built' : 'blueprint'}">
+            ${hasCore ? `<circle cx="198" cy="105" r="32" fill="url(#mk4CoreGlow)"/>` : ''}
+            <polygon points="198,84 216,95 216,115 198,126 180,115 180,95"
+              fill="${hasCore ? '#0a2926' : 'none'}" stroke="${hasCore ? '#34d399' : 'rgba(52,211,153,0.5)'}"
+              stroke-width="2.2" stroke-dasharray="${hasCore ? 'none' : '4 3'}"/>
+            <circle cx="198" cy="105" r="7" fill="${hasCore ? '#ffffff' : 'rgba(52,211,153,0.4)'}"/>
+            <line x1="216" y1="105" x2="254" y2="105" stroke="${hasCore ? '#34d399' : 'rgba(52,211,153,0.35)'}" stroke-width="2"/>
+          </g>
+
+          <text x="16" y="196" fill="rgba(138,151,170,0.8)" font-size="9.5" font-family="JetBrains Mono, monospace">${window.I18n ? window.I18n.t('plan_mk4', { done: doneCount }) : `PLAN: HİPER-SIÇRAMA GEMİSİ MK.IV // ${doneCount}/3 MODÜL`}</text>
+        </svg>
+      `;
+    }
+
+    // Mk.III — Derin Sektör Kruvazörü (4 stages)
     const hasHull = builtStages.includes('mk3_hull');
     const hasNav = builtStages.includes('mk3_nav');
     const hasReactor = builtStages.includes('mk3_reactor');
@@ -297,7 +386,7 @@ window.ShipBlueprints = (() => {
     const aegisActive = state.currentPlanet === 'aegis7';
     const umbraUnlocked = state.unlockedPlanets.includes('umbra9');
     const umbraActive = state.currentPlanet === 'umbra9';
-    const mk3Done = window.GameStorage.isShipComplete(state, 'mk3');
+    const mk4Done = window.GameStorage.isShipComplete(state, 'mk4');
 
     return `
       <svg viewBox="0 0 920 240" class="starmap-svg" xmlns="http://www.w3.org/2000/svg">
@@ -348,7 +437,7 @@ window.ShipBlueprints = (() => {
           stroke="${umbraUnlocked ? '#818cf8' : 'rgba(138,151,170,0.2)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
         <!-- Route 4 -> Home -->
         <path d="M690,118 Q752,158 804,118" fill="none"
-          stroke="${mk3Done ? '#2dd4bf' : 'rgba(138,151,170,0.2)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
+          stroke="${mk4Done ? '#2dd4bf' : 'rgba(138,151,170,0.2)'}" stroke-width="2.2" stroke-dasharray="6 5"/>
 
         <!-- Planet 1: Aethel -->
         <g class="map-node clickable" data-planet="aethel">
@@ -394,12 +483,12 @@ window.ShipBlueprints = (() => {
         </g>
 
         <!-- Return Home Warp Beacon -->
-        <g class="map-node ${mk3Done ? 'clickable' : ''}" data-planet="home">
-          <circle cx="832" cy="118" r="28" fill="url(#homeBeacon)" opacity="${mk3Done ? '0.92' : '0.25'}"/>
+        <g class="map-node ${mk4Done ? 'clickable' : ''}" data-planet="home">
+          <circle cx="832" cy="118" r="28" fill="url(#homeBeacon)" opacity="${mk4Done ? '0.92' : '0.25'}"/>
           <polygon points="832,96 840,112 856,118 840,124 832,140 824,124 808,118 824,112"
-            fill="${mk3Done ? '#2dd4bf' : '#262f3d'}" stroke="${mk3Done ? '#ccfbf1' : '#5d697a'}" stroke-width="1.5"/>
-          <text x="832" y="178" text-anchor="middle" fill="${mk3Done ? '#2dd4bf' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">${window.I18n.t('map_home')}</text>
-          <text x="832" y="194" text-anchor="middle" fill="${mk3Done ? '#99f6e4' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${mk3Done ? window.I18n.t('map_home_ready') : window.I18n.t('map_home_req')}</text>
+            fill="${mk4Done ? '#2dd4bf' : '#262f3d'}" stroke="${mk4Done ? '#ccfbf1' : '#5d697a'}" stroke-width="1.5"/>
+          <text x="832" y="178" text-anchor="middle" fill="${mk4Done ? '#2dd4bf' : '#5d697a'}" font-size="11.5" font-family="Chakra Petch, sans-serif" font-weight="700">${window.I18n.t('map_home')}</text>
+          <text x="832" y="194" text-anchor="middle" fill="${mk4Done ? '#99f6e4' : '#5d697a'}" font-size="9" font-family="JetBrains Mono, monospace">${mk4Done ? window.I18n.t('map_home_ready') : window.I18n.t('map_home_req')}</text>
         </g>
       </svg>
     `;
