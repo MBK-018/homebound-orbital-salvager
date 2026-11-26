@@ -11,6 +11,8 @@
   let radioSignalTimer = null;
   let badgeToastTimer = null;
   let mobileTrackerOpen = false;
+  let resetBadgesConfirming = false;
+  let resetBadgesConfirmTimer = null;
   const badgeToastQueue = [];
 
   function T(key, vars) {
@@ -164,6 +166,7 @@
     badgesModal: document.getElementById('badgesModal'),
     badgesCountBadge: document.getElementById('badgesCountBadge'),
     badgesGrid: document.getElementById('badgesGrid'),
+    btnResetBadges: document.getElementById('btnResetBadges'),
     btnBadgesClose: document.getElementById('btnBadgesClose'),
 
     settingsModal: document.getElementById('settingsModal'),
@@ -249,9 +252,22 @@
 
     bindUIEvents();
     if (window.TerminalCutscenes) window.TerminalCutscenes.init();
+    registerServiceWorker();
     renderSettingsModalState();
     renderAllHangar();
     showMainMenu();
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const doRegister = () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    };
+    if (document.readyState === 'complete') {
+      doRegister();
+    } else {
+      window.addEventListener('load', doRegister, { once: true });
+    }
   }
 
   function refreshAllLocalizedUI() {
@@ -644,6 +660,24 @@
     }, 3000);
   }
 
+  function updateResetBadgesButton() {
+    if (!el.btnResetBadges) return;
+    const count = window.GameStorage.loadBadges().length;
+    if (count === 0) {
+      resetBadgesConfirming = false;
+      clearTimeout(resetBadgesConfirmTimer);
+      el.btnResetBadges.disabled = true;
+      el.btnResetBadges.classList.remove('confirming');
+      el.btnResetBadges.innerHTML = `${window.Icons.svg('reset', 13)}<span>${T('btn_reset_badges')}</span>`;
+      return;
+    }
+    el.btnResetBadges.disabled = false;
+    el.btnResetBadges.classList.toggle('confirming', resetBadgesConfirming);
+    el.btnResetBadges.innerHTML = resetBadgesConfirming
+      ? `${window.Icons.svg('alert', 13)}<span>${T('btn_reset_badges_confirm')}</span>`
+      : `${window.Icons.svg('reset', 13)}<span>${T('btn_reset_badges')}</span>`;
+  }
+
   function renderBadgesGrid() {
     const earnedSet = new Set(window.GameStorage.loadBadges());
     const all = window.GameData.BADGES;
@@ -665,15 +699,21 @@
         </div>
       `;
     }).join('');
+
+    updateResetBadgesButton();
   }
 
   function openBadgesModal() {
     window.SoundFX.uiClick();
+    resetBadgesConfirming = false;
+    clearTimeout(resetBadgesConfirmTimer);
     renderBadgesGrid();
     el.badgesModal.classList.remove('hidden');
   }
 
   function closeBadgesModal() {
+    resetBadgesConfirming = false;
+    clearTimeout(resetBadgesConfirmTimer);
     el.badgesModal.classList.add('hidden');
   }
 
@@ -796,6 +836,28 @@
       window.SoundFX.uiClick();
       closeBadgesModal();
     });
+    if (el.btnResetBadges) {
+      el.btnResetBadges.addEventListener('click', () => {
+        if (window.GameStorage.loadBadges().length === 0) return;
+        if (!resetBadgesConfirming) {
+          resetBadgesConfirming = true;
+          window.SoundFX.uiClick();
+          updateResetBadgesButton();
+          clearTimeout(resetBadgesConfirmTimer);
+          resetBadgesConfirmTimer = setTimeout(() => {
+            resetBadgesConfirming = false;
+            updateResetBadgesButton();
+          }, 4500);
+          return;
+        }
+        clearTimeout(resetBadgesConfirmTimer);
+        resetBadgesConfirming = false;
+        window.GameStorage.resetBadges();
+        window.SoundFX.uiClick();
+        updateBadgeButtons();
+        renderBadgesGrid();
+      });
+    }
 
     // Settings Modal triggers (Main Menu & Pause Menu ONLY)
     if (el.btnMenuSettings) el.btnMenuSettings.addEventListener('click', openSettingsModal);

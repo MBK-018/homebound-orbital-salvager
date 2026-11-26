@@ -231,6 +231,8 @@ window.I18n = (() => {
       badge_toast_eyebrow: 'ROZET KAZANILDI',
       badge_earned: 'KAZANILDI',
       badge_locked: 'KİLİTLİ',
+      btn_reset_badges: 'Rozetleri Sıfırla',
+      btn_reset_badges_confirm: 'Emin misin? Onayla',
 
       // Modals
       modal_new_eyebrow: 'YENİ OYUN ONAYI',
@@ -576,6 +578,8 @@ window.I18n = (() => {
       badge_toast_eyebrow: 'BADGE UNLOCKED',
       badge_earned: 'EARNED',
       badge_locked: 'LOCKED',
+      btn_reset_badges: 'Reset Badges',
+      btn_reset_badges_confirm: 'Are you sure? Confirm',
 
       // Modals
       modal_new_eyebrow: 'NEW GAME CONFIRMATION',

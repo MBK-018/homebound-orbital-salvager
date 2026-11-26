@@ -4,6 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Homebound: Orbital Salvager</title>
+  <meta name="description" content="Deep-space industrial salvage and ship-building arcade game. Extract rare minerals from three hostile planetary cores and orbits to build your hyper-jump ship home.">
+  <meta name="theme-color" content="#070b12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Homebound">
+  <link rel="canonical" href="https://homebound-orbital-salvager.netlify.app/">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <meta property="og:title" content="Homebound: Orbital Salvager">
+  <meta property="og:description" content="Extract rare minerals from three hostile planetary cores and lost ship tech from orbit to build your hyper-jump ship home.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://homebound-orbital-salvager.netlify.app/">
+  <meta property="og:image" content="https://homebound-orbital-salvager.netlify.app/icons/icon-512.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Homebound: Orbital Salvager">
+  <meta name="twitter:description" content="Deep-space industrial salvage and ship-building arcade game across three hostile planets.">
+  <meta name="twitter:image" content="https://homebound-orbital-salvager.netlify.app/icons/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
@@ -430,7 +450,8 @@
         </div>
         <p class="modal-body" data-i18n="badges_desc">Rozetler yalnızca Hikaye Modu'nda kazanılır ve kalıcı olarak saklanır.</p>
         <div class="badges-grid" id="badgesGrid"></div>
-        <div class="modal-actions">
+        <div class="modal-actions badges-modal-actions">
+          <button class="btn btn-sm btn-badge-reset" id="btnResetBadges" type="button"></button>
           <button class="btn btn-primary" id="btnBadgesClose" data-i18n="btn_close">Kapat</button>
         </div>
       </div>

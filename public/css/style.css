@@ -3585,5 +3585,39 @@ body.perf-mode .tc-card {
   }
 }
 
+/* ==================== BADGES RESET BUTTON (BADGES MODAL ONLY) ==================== */
+.badges-modal-actions {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-badge-reset {
+  background: rgba(34, 18, 21, 0.85);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+}
+
+.btn-badge-reset:hover:not(:disabled) {
+  border-color: var(--accent-crimson);
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.btn-badge-reset.confirming {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber-hi);
+}
+
+.btn-badge-reset.confirming:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: var(--accent-crimson);
+  color: #ffffff;
+}
+
+
 
 

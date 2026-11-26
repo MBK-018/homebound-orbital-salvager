@@ -263,6 +263,14 @@ window.GameStorage = (() => {
     return true;
   }
 
+  function resetBadges() {
+    try {
+      localStorage.removeItem(BADGES_KEY);
+    } catch (e) {
+      // ignore
+    }
+  }
+
   function canAfford(inventory, cost) {
     if (!cost) return false;
     for (const [mat, qty] of Object.entries(cost)) {
@@ -322,6 +330,7 @@ window.GameStorage = (() => {
     setMuted,
     loadBadges,
     unlockBadge,
+    resetBadges,
     canAfford,
     spend,
     getNextShipStage,
