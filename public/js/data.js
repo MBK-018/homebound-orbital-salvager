@@ -580,6 +580,46 @@ window.GameData = (() => {
     }
   };
 
+  // Modular Hook Attachments Registry (v2.0 Phase 1: Drill Bit — ready for Phase 2 Sonar & Phase 3 Gravity Stabilizer)
+  const HOOK_ATTACHMENTS = {
+    drill: {
+      id: 'drill',
+      slot: 'hook',
+      icon: 'drill',
+      accent: '#f59e0b',
+      maxLevel: 3,
+      name: 'Kazıcı Uç',
+      shortName: 'Kazıcı',
+      desc: 'Kabuklu Göktaşlarının sert dış kabuğunu kırarak içlerindeki gizli cevherleri açığa çıkarır.',
+      levels: [
+        {
+          level: 1,
+          label: 'Seviye 1 (Temel Matkap)',
+          rareChance: 0.25,
+          instantGrabChance: 0,
+          desc: 'Kabuklu göktaşını tek vuruşta kırar; çoğunlukla standart cevher, %25 şansla nadir gezegen cevheri çıkarır.',
+          cost: { titanium: 4, circuit: 2 }
+        },
+        {
+          level: 2,
+          label: 'Seviye 2 (Elmas Uç)',
+          rareChance: 0.65,
+          instantGrabChance: 0,
+          desc: 'Kırılan kabuklardan nadir/yüksek değerli gezegen cevheri çıkma ihtimalini %65 seviyesine yükseltir.',
+          cost: { titanium: 6, aethelCrystal: 2, circuit: 3 }
+        },
+        {
+          level: 3,
+          label: 'Seviye 3 (Plazma Matkap)',
+          rareChance: 0.85,
+          instantGrabChance: 0.25,
+          desc: '%85 nadir cevher ihtimali sağlar ve kabuğu kırarken %25 şansla içindeki cevheri anında yakalayıp geri çeker.',
+          cost: { titanium: 8, magmaAlloy: 2, aethelCrystal: 2 }
+        }
+      ]
+    }
+  };
+
   // Refinery Recipes (Guaranteed Net Loss on Synthesis -> Dismantle: 8 Common Cost vs 3-5 Common Yield)
   const REFINERY = {
     commonRecipes: [
@@ -731,6 +771,7 @@ window.GameData = (() => {
     SHIPS,
     UPGRADES,
     ABILITIES,
+    HOOK_ATTACHMENTS,
     REFINERY,
     REPAIR_COST_FULL,
     REPAIR_COST_HALF,

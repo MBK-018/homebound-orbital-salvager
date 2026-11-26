@@ -76,6 +76,8 @@
 
     upgradesGrid: document.getElementById('upgradesGrid'),
     abilitiesGrid: document.getElementById('abilitiesGrid'),
+    attachmentSlotBar: document.getElementById('attachmentSlotBar'),
+    attachmentsGrid: document.getElementById('attachmentsGrid'),
 
     refineryPlanetBadge: document.getElementById('refineryPlanetBadge'),
     refineryRecipesGrid: document.getElementById('refineryRecipesGrid'),
@@ -116,6 +118,9 @@
     buffRepairKitCount: document.getElementById('buffRepairKitCount'),
     buffBlastArmor: document.getElementById('buffBlastArmor'),
     buffBlastArmorCount: document.getElementById('buffBlastArmorCount'),
+    buffEquippedAttachment: document.getElementById('buffEquippedAttachment'),
+    buffAttachmentIcon: document.getElementById('buffAttachmentIcon'),
+    buffAttachmentLabel: document.getElementById('buffAttachmentLabel'),
 
     hudHazardBox: document.getElementById('hudHazardBox'),
     hudHazardTitle: document.getElementById('hudHazardTitle'),
@@ -390,10 +395,10 @@
     el.btnMenuContinue.disabled = !hasSave;
 
     if (hasSave) {
-      state = window.GameStorage.load();
-      const p = window.GameData.PLANETS[state.currentPlanet] || window.GameData.PLANETS.aethel;
-      const totalBuilt = (state.builtStages || []).length;
-      const clawLvl = state.upgrades?.multiGrab || 1;
+      const saved = window.GameStorage.load();
+      const p = window.GameData.PLANETS[saved.currentPlanet] || window.GameData.PLANETS.aethel;
+      const totalBuilt = (saved.builtStages || []).length;
+      const clawLvl = saved.upgrades?.multiGrab || 1;
       el.menuSaveInfo.textContent = T('menu_save_info', {
         index: p.index,
         planet: p.name,
@@ -739,6 +744,11 @@
     state.abilities.magneticPulse = 3;
     state.abilities.thermalMemory = true;
     state.abilities.overchargedQte = true;
+    if (!state.attachments) state.attachments = {};
+    for (const [attId, attDef] of Object.entries(window.GameData.HOOK_ATTACHMENTS || {})) {
+      state.attachments[attId] = attDef.maxLevel || 3;
+    }
+    state.equippedAttachment = 'drill';
     state.consumables.emergencyRepairKit = 3;
     for (const matId of Object.keys(state.inventory)) {
       state.inventory[matId] = 999;
@@ -1311,6 +1321,7 @@
     renderShipyard();
     renderUpgrades();
     renderAbilities();
+    renderAttachments();
     renderRefinery();
     renderStarMap();
     renderLiveShipTracker();
@@ -1784,6 +1795,201 @@
     renderAllHangar();
   }
 
+  // ==================== MODULAR HOOK ATTACHMENTS (v2.0) ====================
+
+  function renderAttachments() {
+    if (!el.attachmentsGrid || !el.attachmentSlotBar) return;
+    if (!state.attachments) state.attachments = { drill: 0 };
+
+    const registry = window.GameData.HOOK_ATTACHMENTS || {};
+    const equippedId = state.equippedAttachment && registry[state.equippedAttachment] && (state.attachments[state.equippedAttachment] || 0) >= 1
+      ? state.equippedAttachment
+      : null;
+
+    if (equippedId) {
+      const def = registry[equippedId];
+      const lvl = state.attachments[equippedId] || 1;
+      const attName = window.I18n ? window.I18n.attachmentName(equippedId) : def.name;
+      el.attachmentSlotBar.classList.remove('is-empty');
+      el.attachmentSlotBar.innerHTML = `
+        <div class="attachment-slot-meta">
+          <div class="attachment-slot-icon">${window.Icons.svg(def.icon, 18)}</div>
+          <div>
+            <div class="attachment-slot-eyebrow">${T('att_slot_label')}</div>
+            <div class="attachment-slot-val">${T('att_slot_active', { name: attName, lvl })}</div>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-unequip" id="btnSlotUnequip" type="button">${T('btn_unequip')}</button>
+      `;
+      const btnU = document.getElementById('btnSlotUnequip');
+      if (btnU) btnU.addEventListener('click', () => unequipAttachment());
+    } else {
+      el.attachmentSlotBar.classList.add('is-empty');
+      el.attachmentSlotBar.innerHTML = `
+        <div class="attachment-slot-meta">
+          <div class="attachment-slot-icon">${window.Icons.svg('attachment', 18)}</div>
+          <div>
+            <div class="attachment-slot-eyebrow">${T('att_slot_label')}</div>
+            <div class="attachment-slot-val">${T('att_slot_empty')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const list = Object.values(registry);
+    el.attachmentsGrid.innerHTML = list.map((att) => {
+      const curLvl = (state.attachments && state.attachments[att.id]) || 0;
+      const isEquipped = equippedId === att.id;
+      const curCfg = curLvl > 0 ? att.levels[curLvl - 1] : null;
+      const nextCfg = curLvl < att.maxLevel ? att.levels[curLvl] : null;
+      const attName = window.I18n ? window.I18n.attachmentName(att.id) : att.name;
+      const attDesc = window.I18n ? window.I18n.attachmentDesc(att.id) : att.desc;
+      const curLoc = curCfg ? (window.I18n ? window.I18n.attachmentLevel(att.id, curCfg) : curCfg) : null;
+      const nextLoc = nextCfg ? (window.I18n ? window.I18n.attachmentLevel(att.id, nextCfg) : nextCfg) : null;
+
+      let pipsHtml = '';
+      for (let i = 1; i <= att.maxLevel; i++) {
+        pipsHtml += `<span class="pip ${curLvl >= i ? 'filled' : ''}"></span>`;
+      }
+
+      const statusBadge = isEquipped
+        ? `<span class="ability-tag">${T('att_equipped_tag')}</span>`
+        : (curLvl > 0 ? `<span class="ability-tag passive">${T('att_owned_tag')}</span>` : '');
+
+      const equipBtnHtml = curLvl > 0
+        ? (isEquipped
+          ? `<button class="btn btn-sm btn-unequip" data-unequip-att="${att.id}" type="button">${T('btn_unequip')}</button>`
+          : `<button class="btn btn-sm btn-equip" data-equip-att="${att.id}" type="button">${T('btn_equip')}</button>`)
+        : '';
+
+      let nextHtml = '';
+      if (!nextCfg) {
+        nextHtml = `
+          <div class="upgrade-next">
+            <div class="attachment-action-row">
+              <span class="stage-status done">${window.Icons.svg('check', 12)}<span>${T('upg_max_lv3')}</span></span>
+              ${equipBtnHtml}
+            </div>
+          </div>
+        `;
+      } else {
+        const affordable = window.GameStorage.canAfford(state.inventory, nextCfg.cost);
+        const chips = Object.entries(nextCfg.cost).map(([matId, req]) => {
+          const mName = window.I18n ? window.I18n.matName(matId) : window.GameData.MATERIALS[matId].name;
+          const have = state.inventory[matId] || 0;
+          return `<span class="cost-chip ${have >= req ? 'met' : ''}">${mName}: ${have}/${req}</span>`;
+        }).join('');
+
+        nextHtml = `
+          <div class="upgrade-next">
+            <div class="upgrade-next-label">${T('upg_next', { label: nextLoc.label })}</div>
+            <div class="upgrade-desc">${nextLoc.desc}</div>
+            <div class="cost-row">${chips}</div>
+            <div class="attachment-action-row">
+              <button class="btn btn-sm ${affordable ? 'btn-primary' : ''}" data-buy-att="${att.id}" ${affordable ? '' : 'disabled'}>
+                ${curLvl === 0 ? (affordable ? T('btn_buy_att') : T('btn_missing_mat')) : (affordable ? T('ab_upgrade_to', { lvl: nextCfg.level }) : T('btn_missing_mat'))}
+              </button>
+              ${equipBtnHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      const sandboxHtml = state.isSandbox ? `
+        <div class="sandbox-card-controls">
+          <span class="sandbox-card-lbl">${T('sb_test_lvl', { cur: curLvl, max: att.maxLevel })}</span>
+          <div class="sandbox-step-btns">
+            <button class="btn-sandbox-step" data-sb-att="${att.id}" data-sb-dir="-1" ${curLvl <= 0 ? 'disabled' : ''}>−</button>
+            <button class="btn-sandbox-step" data-sb-att="${att.id}" data-sb-dir="1" ${curLvl >= att.maxLevel ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="upgrade-card attachment-card ${isEquipped ? 'is-equipped' : (curLvl > 0 ? 'ability-unlocked' : '')}">
+          <div class="upgrade-head">
+            <div class="upgrade-title icon-inline">${window.Icons.svg(att.icon, 16)}<span>${attName}</span> ${statusBadge}</div>
+            <div class="upgrade-pips">${pipsHtml}</div>
+          </div>
+          <div class="upgrade-cur">${curLoc ? T('upg_current', { label: curLoc.label }) : T('att_not_owned')}</div>
+          <div class="upgrade-desc">${curLoc ? curLoc.desc : attDesc}</div>
+          ${nextHtml}
+          ${sandboxHtml}
+        </div>
+      `;
+    }).join('');
+
+    el.attachmentsGrid.querySelectorAll('[data-buy-att]').forEach((btn) => {
+      btn.addEventListener('click', () => buyOrUpgradeAttachment(btn.dataset.buyAtt));
+    });
+    el.attachmentsGrid.querySelectorAll('[data-equip-att]').forEach((btn) => {
+      btn.addEventListener('click', () => equipAttachment(btn.dataset.equipAtt));
+    });
+    el.attachmentsGrid.querySelectorAll('[data-unequip-att]').forEach((btn) => {
+      btn.addEventListener('click', () => unequipAttachment());
+    });
+
+    if (state.isSandbox) {
+      el.attachmentsGrid.querySelectorAll('[data-sb-att]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const att = registry[btn.dataset.sbAtt];
+          if (!att) return;
+          const dir = Number(btn.dataset.sbDir) || 0;
+          const cur = (state.attachments && state.attachments[att.id]) || 0;
+          const next = Math.max(0, Math.min(att.maxLevel, cur + dir));
+          if (next !== cur) {
+            state.attachments[att.id] = next;
+            if (next === 0 && state.equippedAttachment === att.id) {
+              state.equippedAttachment = null;
+            } else if (cur === 0 && next > 0 && !state.equippedAttachment) {
+              state.equippedAttachment = att.id;
+            }
+            window.SoundFX.uiClick();
+            renderAllHangar();
+          }
+        });
+      });
+    }
+  }
+
+  function buyOrUpgradeAttachment(attId) {
+    const att = window.GameData.HOOK_ATTACHMENTS && window.GameData.HOOK_ATTACHMENTS[attId];
+    if (!att) return;
+    if (!state.attachments) state.attachments = {};
+    const curLvl = state.attachments[attId] || 0;
+    const nextCfg = att.levels[curLvl];
+    if (!nextCfg || !window.GameStorage.canAfford(state.inventory, nextCfg.cost)) return;
+
+    window.GameStorage.spend(state.inventory, nextCfg.cost);
+    state.attachments[attId] = nextCfg.level;
+    // Automatically equip on first purchase if the active slot is currently empty
+    if (curLvl === 0 && !state.equippedAttachment) {
+      state.equippedAttachment = attId;
+    }
+    window.SoundFX.upgradeBuy();
+    window.GameStorage.save(state);
+    renderAllHangar();
+  }
+
+  function equipAttachment(attId) {
+    const att = window.GameData.HOOK_ATTACHMENTS && window.GameData.HOOK_ATTACHMENTS[attId];
+    if (!att) return;
+    const curLvl = (state.attachments && state.attachments[attId]) || 0;
+    if (curLvl < 1) return;
+    state.equippedAttachment = attId;
+    window.SoundFX.uiClick();
+    window.GameStorage.save(state);
+    renderAllHangar();
+  }
+
+  function unequipAttachment() {
+    if (!state.equippedAttachment) return;
+    state.equippedAttachment = null;
+    window.SoundFX.uiClick();
+    window.GameStorage.save(state);
+    renderAllHangar();
+  }
+
   function renderRefinery() {
     const p = window.GameData.PLANETS[state.currentPlanet];
     el.refineryPlanetBadge.textContent = T('ref_planet_badge', { planet: trUpper(p.name) });
@@ -2102,6 +2308,22 @@
       el.buffBlastArmorCount.textContent = ready ? T('hud_armor_ready') : T('hud_armor_spent');
     } else {
       el.buffBlastArmor.classList.add('hidden');
+    }
+
+    if (el.buffEquippedAttachment) {
+      const attDef = snap.equippedAttachment && window.GameData.HOOK_ATTACHMENTS
+        ? window.GameData.HOOK_ATTACHMENTS[snap.equippedAttachment]
+        : null;
+      if (attDef && snap.equippedAttachmentLevel >= 1) {
+        const shortName = window.I18n ? window.I18n.attachmentShort(attDef.id) : attDef.shortName;
+        const fullName = window.I18n ? window.I18n.attachmentName(attDef.id) : attDef.name;
+        el.buffAttachmentIcon.innerHTML = window.Icons.svg(attDef.icon, 12);
+        el.buffAttachmentLabel.textContent = T('hud_att_badge', { short: shortName, lvl: snap.equippedAttachmentLevel });
+        el.buffEquippedAttachment.title = T('att_slot_active', { name: fullName, lvl: snap.equippedAttachmentLevel });
+        el.buffEquippedAttachment.classList.remove('hidden');
+      } else {
+        el.buffEquippedAttachment.classList.add('hidden');
+      }
     }
 
     const energyInt = Math.floor(snap.energy);

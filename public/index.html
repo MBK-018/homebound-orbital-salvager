@@ -129,6 +129,7 @@
       <nav class="hangar-tabs" role="tablist">
         <button class="tab-btn active" data-tab="shipyard" role="tab"><span data-icon="rocket" data-size="15"></span><span data-i18n="tab_shipyard">Gemi İnşası</span></button>
         <button class="tab-btn" data-tab="upgrades" role="tab"><span data-icon="claw" data-size="15"></span><span data-i18n="tab_upgrades">Yükseltmeler &amp; Yetenekler</span></button>
+        <button class="tab-btn" data-tab="attachments" role="tab"><span data-icon="drill" data-size="15"></span><span data-i18n="tab_attachments">Eklentiler</span></button>
         <button class="tab-btn" data-tab="refinery" role="tab"><span data-icon="refinery" data-size="15"></span><span data-i18n="tab_refinery">Rafineri &amp; Atölye</span></button>
         <button class="tab-btn" data-tab="starmap" role="tab"><span data-icon="compass" data-size="15"></span><span data-i18n="tab_starmap">Yıldız Haritası</span></button>
       </nav>
@@ -169,6 +170,13 @@
 
         <div class="section-heading section-heading-spaced"><span data-icon="bolt" data-size="14"></span><span data-i18n="sec_abilities">3 Seviyeli Aktif Yetenekler &amp; Pasif Sinerjiler</span></div>
         <div class="upgrades-grid" id="abilitiesGrid"></div>
+      </section>
+
+      <!-- Tab 2b: Modular Hook Attachments (v2.0) -->
+      <section class="tab-panel" id="tab-attachments">
+        <div class="attachment-slot-bar" id="attachmentSlotBar"></div>
+        <div class="section-heading"><span data-icon="attachment" data-size="14"></span><span data-i18n="sec_attachments">Modüler Kanca Eklentileri (1 Aktif Yuva)</span></div>
+        <div class="upgrades-grid" id="attachmentsGrid"></div>
       </section>
 
       <!-- Tab 3: Refinery & Workshop -->
@@ -252,6 +260,9 @@
             </div>
             <div class="buff-pill buff-armor hidden" id="buffBlastArmor" title="Patlama Kalkanı Sv.3: 1x Mayın Zırhı">
               <span data-icon="shield" data-size="12"></span><span data-i18n="hud_armor_lbl">Zırh:</span><strong id="buffBlastArmorCount">1</strong>
+            </div>
+            <div class="buff-pill buff-attachment hidden" id="buffEquippedAttachment">
+              <span id="buffAttachmentIcon"></span><strong id="buffAttachmentLabel">Kazıcı S1</strong>
             </div>
           </div>
         </div>

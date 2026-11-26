@@ -87,6 +87,10 @@ window.GameStorage = (() => {
         thermalMemory: false,
         overchargedQte: false
       },
+      attachments: {
+        drill: 0
+      },
+      equippedAttachment: null,
       consumables: {
         emergencyRepairKit: 0
       },
@@ -157,6 +161,23 @@ window.GameStorage = (() => {
       }
       merged.abilities.timeWarp = Math.max(0, Math.min(3, Number(merged.abilities.timeWarp) || 0));
       merged.abilities.magneticPulse = Math.max(0, Math.min(3, Number(merged.abilities.magneticPulse) || 0));
+
+      // Backward-compatible fallback for v2.0 modular Hook Attachments
+      if (!isPlainObject(merged.attachments)) {
+        merged.attachments = { drill: 0 };
+      }
+      const registry = (window.GameData && window.GameData.HOOK_ATTACHMENTS) || { drill: { maxLevel: 3 } };
+      for (const [attId, attDef] of Object.entries(registry)) {
+        const maxL = attDef.maxLevel || 3;
+        merged.attachments[attId] = Math.max(0, Math.min(maxL, Number(merged.attachments[attId]) || 0));
+      }
+      if (
+        typeof merged.equippedAttachment !== 'string' ||
+        !registry[merged.equippedAttachment] ||
+        (merged.attachments[merged.equippedAttachment] || 0) < 1
+      ) {
+        merged.equippedAttachment = null;
+      }
 
       merged.saveVersion = SAVE_VERSION;
       if (!Array.isArray(merged.unlockedPlanets) || merged.unlockedPlanets.length === 0) {

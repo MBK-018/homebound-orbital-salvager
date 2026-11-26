@@ -138,6 +138,7 @@ window.SalvageGame = (() => {
   let rareEventTriggerTime = 20;
   let rareEventTriggered = false;
   let cargoDrone = null;
+  let geodeHintShown = false;
 
   const EDGE_PAD_X = 64;
   const EDGE_PAD_Y = 50;
@@ -213,6 +214,11 @@ window.SalvageGame = (() => {
     const lvl = (state && state.abilities && state.abilities.magneticPulse) || 0;
     if (lvl <= 0) return null;
     return window.GameData.ABILITIES.magneticPulse.levels[Math.min(lvl, 3) - 1] || null;
+  }
+
+  function getEquippedDrillLevel(state) {
+    if (!state || state.equippedAttachment !== 'drill') return 0;
+    return Math.max(0, Math.min(3, Number(state.attachments && state.attachments.drill) || 0));
   }
 
   function init(canvasEl, stateGetter, cbs) {
@@ -490,6 +496,7 @@ window.SalvageGame = (() => {
     rareEventTriggerTime = 15 + Math.random() * 10; // Between seconds 15 and 25
     rareEventTriggered = false;
     cargoDrone = null;
+    geodeHintShown = false;
 
     energy = 25;
     timeWarpTimer = 0;
@@ -601,11 +608,48 @@ window.SalvageGame = (() => {
   }
 
   function countRemainingCollectibles() {
+    const state = getState ? getState() : null;
+    const canBreakGeodes = getEquippedDrillLevel(state) >= 1;
     let count = 0;
     for (const it of items) {
-      if (!it.isJunk) count++;
+      if (it.isJunk) continue;
+      if (it.isGeode && !canBreakGeodes) continue;
+      count++;
     }
     return count;
+  }
+
+  function createEncrustedAsteroid(x, y, vx = 0) {
+    const scale = 0.96 + Math.random() * 0.14;
+    const energyColor = phase === 'orbit' ? (planet.accent || '#2dd4bf') : (planet.color || '#f59e0b');
+    return {
+      uid: nextItemUid++,
+      matId: 'geode',
+      isGeode: true,
+      isJunk: false,
+      isRare: false,
+      metal: false,
+      energyReward: 0,
+      name: 'Geode',
+      color: energyColor,
+      glow: energyColor,
+      energyColor,
+      shape: 'geode',
+      radius: Math.max(13, Math.round(25 * scale * entityScale)),
+      weight: 1.8,
+      x,
+      y,
+      vx,
+      magVx: 0,
+      magVy: 0,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: phase === 'orbit' ? (Math.random() - 0.5) * 0.75 : 0,
+      pulse: Math.random() * Math.PI * 2,
+      shiningTimer: 0,
+      revealPulse: 0,
+      yieldMultiplier: 1,
+      wasShiningCatch: false
+    };
   }
 
   function createFieldItem(defId, isJunk, x, y, vx = 0) {
@@ -760,6 +804,25 @@ window.SalvageGame = (() => {
 
     for (let i = 0; i < 6; i++) placeSparseInCoreBand('titanium', false, nearYMin, midYMax, 88);
     for (let i = 0; i < 3; i++) placeSparseInCoreBand('slagRock', true, nearYMin, midYMax - 6, 82);
+
+    // 2b. Encrusted Asteroids / Geodes (2–4 per run across mid & deep core layers)
+    const geodeCount = 2 + Math.floor(Math.random() * 3);
+    const geodeMinY = nearYMin + Math.round(18 * entityScale);
+    const geodeMaxY = H - padY - Math.round(10 * entityScale);
+    for (let g = 0; g < geodeCount; g++) {
+      let placedGeode = false;
+      for (const dist of [Math.round(82 * entityScale), Math.round(58 * entityScale), Math.round(38 * entityScale)]) {
+        for (let t = 0; t < 75; t++) {
+          const pt = sampleReachableCorePoint(geodeMinY, geodeMaxY);
+          if (isPointInSafeSpawnArea(pt.x, pt.y) && isWithinHookCone(pt.x, pt.y) && isSpotFree(pt.x, pt.y, dist)) {
+            items.push(createEncrustedAsteroid(pt.x, pt.y, 0));
+            placedGeode = true;
+            break;
+          }
+        }
+        if (placedGeode) break;
+      }
+    }
 
     // 3. Planet 3 (Aegis-7): 6 Unstable Plasma Mines (at least 2 guarding Neutron Alloy front-lines with clean narrow angles!)
     if (planet.mines) {
@@ -921,6 +984,24 @@ window.SalvageGame = (() => {
         const vx = lane.dir * (lane.speed + (Math.random() - 0.5) * 10);
         items.push(createFieldItem(defId, isJunk, x, y, vx));
       });
+    }
+
+    // 2b. Encrusted Asteroids / Geodes (2–4 drifting geodes across orbit lanes)
+    const orbitGeodeCount = 2 + Math.floor(Math.random() * 3);
+    const orbitGeodeBands = [
+      { y: highBot + 10, dir: 1, speed: 62 },
+      { y: safeTop + safeSpan * 0.28, dir: -1, speed: 66 },
+      { y: safeTop + safeSpan * 0.68, dir: 1, speed: 58 },
+      { y: highTop + 12, dir: -1, speed: 68 }
+    ];
+    for (let g = 0; g < orbitGeodeCount; g++) {
+      const band = orbitGeodeBands[g % orbitGeodeBands.length];
+      const gy = Math.max(padY + 12, Math.min(hardBottomLimit, band.y));
+      const b = coneBoundsX(gy);
+      const span = Math.max(120, b.maxX - b.minX);
+      let gx = b.minX + ((g + 0.35 + Math.random() * 0.3) / orbitGeodeCount) * span;
+      if (!isPointInSafeSpawnArea(gx, gy)) gx = Math.max(padX, tr.x - 42);
+      items.push(createEncrustedAsteroid(gx, gy, band.dir * (band.speed + (Math.random() - 0.5) * 8)));
     }
 
     // 3. Planet 3 (Aegis-7): 3 Faster Drifting EMP Mines patrolling directly along/adjacent to Quantum Core lanes!
@@ -1573,6 +1654,9 @@ window.SalvageGame = (() => {
       if (it.shiningTimer > 0) {
         it.shiningTimer = Math.max(0, it.shiningTimer - dt);
       }
+      if (it.revealPulse > 0) {
+        it.revealPulse = Math.max(0, it.revealPulse - dt);
+      }
       if (phase === 'orbit') {
         it.x += it.vx * orbitSpeedMult * dt;
         it.rot += it.rotSpeed * orbitSpeedMult * dt;
@@ -1684,6 +1768,75 @@ window.SalvageGame = (() => {
           const it = items[i];
           const dist = Math.hypot(tip.x - it.x, tip.y - it.y);
           if (dist <= it.radius + itemHitPad) {
+            // Encrusted Asteroid (Geode) interaction: requires Drill Bit attachment!
+            if (it.isGeode) {
+              const drillLvl = getEquippedDrillLevel(state);
+              if (drillLvl <= 0) {
+                // Ricochet without Drill Bit!
+                window.SoundFX.metallicRicochet();
+                screenShake = Math.max(screenShake, 4.4);
+                triggerHaptic(16);
+                spawnImpactSparks(tip.x, tip.y, '#cbd5e1');
+                addFloatingText(it.x, it.y - 16, T('cv_geode_float_ricochet'), '#f59e0b', 14);
+                if (!geodeHintShown) {
+                  geodeHintShown = true;
+                  setBanner(T('cv_geode_arthur_tip'), '#2dd4bf', 4.2);
+                } else {
+                  setBanner(T('cv_geode_ricochet'), '#f59e0b', 2.4);
+                }
+                hook.length = Math.max(hook.baseLength, hook.length - 8);
+                hook.state = 'retracting';
+                break;
+              }
+
+              // Drill Bit equipped: shatter shell & reveal weighted ore!
+              items.splice(i, 1);
+              const drillDef = window.GameData.HOOK_ATTACHMENTS && window.GameData.HOOK_ATTACHMENTS.drill;
+              const drillCfg = (drillDef && drillDef.levels[Math.min(drillLvl, 3) - 1]) || { rareChance: 0.25, instantGrabChance: 0 };
+              const commonMatId = phase === 'orbit' ? 'circuit' : 'titanium';
+              const rareMatId = phase === 'orbit' ? planet.orbitUnique : planet.coreUnique;
+              const revealedMatId = Math.random() < drillCfg.rareChance ? rareMatId : commonMatId;
+              const revealed = createFieldItem(revealedMatId, false, it.x, it.y, phase === 'orbit' ? it.vx * 0.65 : 0);
+              const revealedLabel = itemLabel(revealed);
+              const instantGrab = (
+                drillCfg.instantGrabChance > 0 &&
+                Math.random() < drillCfg.instantGrabChance &&
+                hook.caughtItems.length < capacity
+              );
+
+              hitStopTimer = 0.038;
+              screenShake = Math.max(screenShake, 7.2);
+              triggerHaptic(22);
+              window.SoundFX.geodeShatter(instantGrab);
+              spawnParticles(it.x, it.y, '#525a66', 16, 195);
+              spawnImpactSparks(it.x, it.y, revealed.color);
+              pulseWaves.push({
+                x: it.x,
+                y: it.y,
+                r: 12,
+                maxR: Math.round(68 * entityScale),
+                color: revealed.color,
+                life: 0.36,
+                maxLife: 0.36
+              });
+
+              if (instantGrab) {
+                hook.caughtItems.push(revealed);
+                addFloatingText(it.x, it.y - 18, T('cv_geode_instant', { mat: revealedLabel }), '#fbbf24', 15);
+                setBanner(T('cv_geode_instant', { mat: revealedLabel }), '#f59e0b', 2.6);
+                if (hook.caughtItems.length >= 3 && callbacks.onBadgeTrigger) {
+                  callbacks.onBadgeTrigger('triple_hunter');
+                }
+              } else {
+                revealed.revealPulse = 1.6;
+                items.push(revealed);
+                addFloatingText(it.x, it.y - 16, T('cv_geode_float_cracked'), revealed.color, 15);
+                setBanner(T('cv_geode_cracked', { mat: revealedLabel }), '#2dd4bf', 2.4);
+              }
+              hook.state = 'retracting';
+              break;
+            }
+
             items.splice(i, 1);
             if (it.shiningTimer > 0) {
               it.yieldMultiplier = 2;
@@ -1936,6 +2089,8 @@ window.SalvageGame = (() => {
       protectionLevel: protectionLvl,
       blastShieldLevel: state.upgrades.blastShield || 0,
       blastShieldArmor,
+      equippedAttachment: state.equippedAttachment || null,
+      equippedAttachmentLevel: state.equippedAttachment ? ((state.attachments && state.attachments[state.equippedAttachment]) || 0) : 0,
       mineCount: mines.length,
       caughtCount: hook.caughtItems.length,
       capacity,
@@ -2899,6 +3054,65 @@ window.SalvageGame = (() => {
       ctx.beginPath();
       ctx.arc(r * 0.68, 0, r * 0.18, 0, Math.PI * 2);
       ctx.fill();
+    } else if (item.shape === 'geode') {
+      // Encrusted Asteroid / Geode: Dark cracked basalt shell with glowing colored energy fissures
+      const crackPulse = 0.65 + 0.35 * Math.sin(elapsed * 4.4 + (item.pulse || 0));
+      const eCol = item.energyColor || '#2dd4bf';
+
+      // Dark chiseled crust polygon
+      ctx.fillStyle = '#202631';
+      ctx.strokeStyle = '#526074';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      const gPts = [
+        [-0.98, -0.22], [-0.52, -0.96], [0.34, -0.92], [0.96, -0.28],
+        [0.88, 0.56], [0.16, 0.98], [-0.66, 0.84], [-1.02, 0.32]
+      ];
+      gPts.forEach(([px, py], idx) => {
+        if (idx === 0) ctx.moveTo(px * r, py * r);
+        else ctx.lineTo(px * r, py * r);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Shaded basalt facet
+      ctx.fillStyle = '#141821';
+      ctx.beginPath();
+      ctx.moveTo(0.16 * r, 0.98 * r);
+      ctx.lineTo(0.08 * r, 0.04 * r);
+      ctx.lineTo(0.96 * r, -0.28 * r);
+      ctx.lineTo(0.88 * r, 0.56 * r);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing energy cracks seeping through the outer rock shell
+      ctx.save();
+      ctx.globalAlpha = crackPulse;
+      ctx.strokeStyle = eCol;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, -r * 0.36);
+      ctx.lineTo(-r * 0.06, -r * 0.04);
+      ctx.lineTo(r * 0.56, -r * 0.34);
+      ctx.moveTo(-r * 0.06, -r * 0.04);
+      ctx.lineTo(r * 0.14, r * 0.62);
+      ctx.moveTo(-r * 0.06, -r * 0.04);
+      ctx.lineTo(-r * 0.48, r * 0.48);
+      ctx.stroke();
+
+      // Hot inner filament along the fissure center
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // Subtle glowing center node
+      ctx.fillStyle = eCol;
+      ctx.beginPath();
+      ctx.arc(-r * 0.06, -r * 0.04, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     ctx.restore();
@@ -2932,6 +3146,17 @@ window.SalvageGame = (() => {
       }
 
       drawMaterialIcon(it.x, it.y, it, 1);
+
+      if (it.revealPulse > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, it.revealPulse * 0.85);
+        ctx.strokeStyle = it.color || '#2dd4bf';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(it.x, it.y, it.radius * (1.25 + (1.6 - it.revealPulse) * 0.35), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (it.shiningTimer > 0) {
         ctx.save();
@@ -3166,8 +3391,52 @@ window.SalvageGame = (() => {
         ctx.stroke();
       }
 
-      // Central Multi-Grab Lv.3 tungsten prong
-      if (capacity >= 3) {
+      // Central Multi-Grab Lv.3 tungsten prong (when Drill Bit is not replacing center nose)
+      const drillLvl = getEquippedDrillLevel(state);
+      if (drillLvl >= 1) {
+        // Spinning/gleaming modular Drill Bit mounted on claw nose
+        const spinSpeed = hook.state === 'extending' ? 28 : 11;
+        const spinPhase = (elapsed * spinSpeed) % 1;
+        const drillColor = drillLvl >= 3 ? '#fbbf24' : (drillLvl === 2 ? '#2dd4bf' : '#cbd5e1');
+
+        if (!effectivePerfMode) {
+          ctx.fillStyle = drillLvl >= 3 ? 'rgba(245, 158, 11, 0.26)' : 'rgba(45, 212, 191, 0.18)';
+          ctx.beginPath();
+          ctx.arc(22, 0, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Tapered industrial auger cone
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = drillColor;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(7, -6.5);
+        ctx.lineTo(31, 0);
+        ctx.lineTo(7, 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Animated scrolling spiral flutes across the drill bit
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.4;
+        for (let s = 0; s < 3; s++) {
+          const frac = ((s / 3) + spinPhase) % 1;
+          const fx = 9 + frac * 18;
+          const halfH = Math.max(1.2, (1 - (fx - 7) / 24) * 5.6);
+          ctx.beginPath();
+          ctx.moveTo(fx - 2.2, -halfH);
+          ctx.lineTo(fx + 2.2, halfH);
+          ctx.stroke();
+        }
+
+        // Glowing tip point
+        ctx.fillStyle = drillLvl >= 3 ? '#fef08a' : drillColor;
+        ctx.beginPath();
+        ctx.arc(31, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (capacity >= 3) {
         ctx.strokeStyle = '#f59e0b';
         ctx.lineWidth = 2.4;
         ctx.beginPath();

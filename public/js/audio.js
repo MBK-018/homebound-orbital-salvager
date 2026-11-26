@@ -255,6 +255,25 @@ window.SoundFX = (() => {
       playNoise(0.12, 3200, 'highpass', 0.08, 0.02);
     },
 
+    metallicRicochet() {
+      // Sharp metallic deflection clang when hitting an encrusted asteroid without Drill Bit
+      playTone(1380, 680, 0.13, 'triangle', 0.16, 0);
+      playTone(2140, 1460, 0.09, 'sine', 0.10, 0.012);
+      playNoise(0.065, 3600, 'highpass', 0.11, 0);
+    },
+
+    geodeShatter(instantGrab = false) {
+      // Heavy rock fracture crunch + crystalline core reveal shimmer
+      playNoise(0.22, 720, 'bandpass', 0.22, 0);
+      playNoise(0.14, 2400, 'highpass', 0.12, 0.03);
+      playTone(155, 58, 0.24, 'sawtooth', 0.17, 0);
+      playTone(520, 780, 0.16, 'triangle', 0.13, 0.06);
+      if (instantGrab) {
+        playTone(780, 1175, 0.20, 'sine', 0.14, 0.11);
+        playTone(1175, 1568, 0.22, 'sine', 0.11, 0.16);
+      }
+    },
+
     warpJump() {
       // Rising hyper-engine charge + hyperspace swoosh + arrival chime
       playTone(90, 420, 1.35, 'sawtooth', 0.11, 0);

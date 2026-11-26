@@ -54,6 +54,7 @@ window.I18n = (() => {
 
       tab_shipyard: 'Gemi İnşası',
       tab_upgrades: 'Yükseltmeler & Yetenekler',
+      tab_attachments: 'Eklentiler',
       tab_refinery: 'Rafineri & Atölye',
       tab_starmap: 'Yıldız Haritası',
 
@@ -96,6 +97,25 @@ window.I18n = (() => {
       sb_test_state: 'TEST DURUM ({state})',
       state_open: 'AÇIK',
       state_closed: 'KAPALI',
+
+      // Hook Attachments (v2.0 Modular System)
+      sec_attachments: 'Modüler Kanca Eklentileri (1 Aktif Yuva)',
+      att_slot_label: 'AKTİF EKLENTİ YUVASI',
+      att_slot_empty: 'BOŞ YUVA — Görev öncesi satın aldığın bir eklentiyi ücretsiz takabilirsin.',
+      att_slot_active: '{name} (Sv.{lvl}) — Kancaya Takılı',
+      att_not_owned: 'Satın Alınmadı (Sv.0)',
+      att_equipped_tag: 'TAKILI',
+      att_owned_tag: 'ENVANTERDE',
+      btn_buy_att: 'SATIN AL (Sv.1)',
+      btn_equip: 'TAK',
+      btn_unequip: 'ÇIKAR',
+      hud_att_badge: '{short} S{lvl}',
+      cv_geode_ricochet: '[SEKTİ] Kabuk çok sert — Hangar > Eklentiler sekmesinden Kazıcı Uç tak!',
+      cv_geode_arthur_tip: 'A.R.T.H.U.R.: Kabuklu göktaşı standart pençeyle kırılmaz efendim. Hangar\'dan Kazıcı Uç takın.',
+      cv_geode_cracked: '[KAZICI] KABUK KIRILDI — {mat} açığa çıktı!',
+      cv_geode_instant: '[KAZICI Sv.3] ANINDA YAKALANDI: {mat}',
+      cv_geode_float_ricochet: 'KABUK KIRILMADI!',
+      cv_geode_float_cracked: 'KABUK KIRILDI!',
 
       // Refinery & Workshop
       ref_title: 'Malzeme Rafinerisi (Dönüştürme & Sentez)',
@@ -401,6 +421,7 @@ window.I18n = (() => {
 
       tab_shipyard: 'Shipyard',
       tab_upgrades: 'Upgrades & Skills',
+      tab_attachments: 'Attachments',
       tab_refinery: 'Refinery & Workshop',
       tab_starmap: 'Star Map',
 
@@ -443,6 +464,25 @@ window.I18n = (() => {
       sb_test_state: 'TEST STATE ({state})',
       state_open: 'ON',
       state_closed: 'OFF',
+
+      // Hook Attachments (v2.0 Modular System)
+      sec_attachments: 'Modular Hook Attachments (1 Active Slot)',
+      att_slot_label: 'ACTIVE ATTACHMENT SLOT',
+      att_slot_empty: 'EMPTY SLOT — Equip any owned attachment for free before launching.',
+      att_slot_active: '{name} (Lv.{lvl}) — Equipped on Claw',
+      att_not_owned: 'Not Owned (Lv.0)',
+      att_equipped_tag: 'EQUIPPED',
+      att_owned_tag: 'OWNED',
+      btn_buy_att: 'PURCHASE (Lv.1)',
+      btn_equip: 'EQUIP',
+      btn_unequip: 'UNEQUIP',
+      hud_att_badge: '{short} L{lvl}',
+      cv_geode_ricochet: '[DEFLECTED] Crust too hard — Equip Drill Bit in Hangar > Attachments!',
+      cv_geode_arthur_tip: 'A.R.T.H.U.R.: Standard claws cannot crack encrusted geodes, sir. Equip the Drill Bit in Hangar.',
+      cv_geode_cracked: '[DRILL] SHELL CRACKED — {mat} exposed!',
+      cv_geode_instant: '[DRILL Lv.3] INSTANT CAPTURE: {mat}',
+      cv_geode_float_ricochet: 'SHELL DEFLECTED!',
+      cv_geode_float_cracked: 'CRUST CRACKED!',
 
       // Refinery & Workshop
       ref_title: 'Material Refinery (Convert & Synthesize)',
@@ -829,6 +869,18 @@ window.I18n = (() => {
         desc: 'A funded successful QTE repair boosts your next 2 claw launches by +40% speed.'
       }
     },
+    attachments: {
+      drill: {
+        name: 'Drill Bit',
+        shortName: 'Drill',
+        desc: 'Shatters the hardened crust of Encrusted Asteroids (Geodes) to expose hidden ore inside.',
+        levels: [
+          { label: 'Level 1 (Basic Drill)', desc: 'Cracks geodes in 1 strike; yields mostly common ore with a 25% chance for rare planetary ore.' },
+          { label: 'Level 2 (Diamond Tip)', desc: 'Boosts the chance of revealing rare, high-value planetary ore from cracked geodes to 65%.' },
+          { label: 'Level 3 (Plasma Auger)', desc: 'Highest rare ore odds (85%) plus a 25% chance to instantly grab and retract the revealed ore on impact.' }
+        ]
+      }
+    },
     recipes: {
       ti_to_circuit: { name: 'Circuit Synthesis', desc: 'Refine surplus Titanium ore into electronic scrap circuits.' },
       circuit_to_ti: { name: 'Titanium Recovery', desc: 'Extract high-purity Titanium ingots from scrap circuits.' },
@@ -980,6 +1032,25 @@ window.I18n = (() => {
     if (currentLang === 'en' && EN_DATA.badges[b.id]) return EN_DATA.badges[b.id];
     return { name: b.name, desc: b.desc };
   }
+  function attachmentName(id) {
+    if (currentLang === 'en' && EN_DATA.attachments[id]) return EN_DATA.attachments[id].name;
+    return window.GameData?.HOOK_ATTACHMENTS?.[id]?.name || id;
+  }
+  function attachmentShort(id) {
+    if (currentLang === 'en' && EN_DATA.attachments[id]) return EN_DATA.attachments[id].shortName;
+    return window.GameData?.HOOK_ATTACHMENTS?.[id]?.shortName || id;
+  }
+  function attachmentDesc(id) {
+    if (currentLang === 'en' && EN_DATA.attachments[id]) return EN_DATA.attachments[id].desc;
+    return window.GameData?.HOOK_ATTACHMENTS?.[id]?.desc || '';
+  }
+  function attachmentLevel(id, levelCfg) {
+    if (currentLang === 'en' && EN_DATA.attachments[id]?.levels) {
+      const idx = (levelCfg.level || 1) - 1;
+      if (EN_DATA.attachments[id].levels[idx]) return EN_DATA.attachments[id].levels[idx];
+    }
+    return { label: levelCfg.label, desc: levelCfg.desc };
+  }
 
   return {
     init,
@@ -1003,6 +1074,10 @@ window.I18n = (() => {
     abilityName,
     abilityDesc,
     abilityLevel,
+    attachmentName,
+    attachmentShort,
+    attachmentDesc,
+    attachmentLevel,
     recipeInfo,
     badgeInfo
   };

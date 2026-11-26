@@ -1,6 +1,6 @@
-// ORBITWELD — Lightweight Network-First Service Worker (v1.1)
+// ORBITWELD — Lightweight Network-First Service Worker (v2.0)
 
-const CACHE_NAME = 'orbitweld-v1.1';
+const CACHE_NAME = 'orbitweld-v2.0';
 const CORE_ASSETS = [
   '/',
   '/index.html',
