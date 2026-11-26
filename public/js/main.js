@@ -8,6 +8,7 @@
   let suppressNextMissionSummary = false;
   let radioSignalTimer = null;
   let badgeToastTimer = null;
+  let mobileTrackerOpen = false;
   const badgeToastQueue = [];
 
   function trUpper(str) {
@@ -83,6 +84,8 @@
     hudClawCapacity: document.getElementById('hudClawCapacity'),
     hudRemainingItems: document.getElementById('hudRemainingItems'),
     sandboxBadgeMission: document.getElementById('sandboxBadgeMission'),
+    btnToggleTracker: document.getElementById('btnToggleTracker'),
+    btnMissionFullscreen: document.getElementById('btnMissionFullscreen'),
     btnMissionMute: document.getElementById('btnMissionMute'),
     btnPauseMission: document.getElementById('btnPauseMission'),
 
@@ -176,6 +179,7 @@
     hydrateStaticIcons();
     window.SoundFX.setMuted(isMuted);
     updateMuteButtons();
+    updateFullscreenButton();
     updateBadgeButtons();
 
     window.SalvageGame.init(el.gameCanvas, () => state, {
@@ -370,6 +374,50 @@
     if (el.btnMissionMute) {
       el.btnMissionMute.innerHTML = window.Icons.svg(iconName, 15);
       el.btnMissionMute.title = isMuted ? 'Sesi Aç' : 'Sesi Kapat';
+    }
+  }
+
+  function isFullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function updateFullscreenButton() {
+    if (!el.btnMissionFullscreen) return;
+    const active = isFullscreenActive();
+    el.btnMissionFullscreen.innerHTML = window.Icons.svg(active ? 'fullscreenExit' : 'fullscreen', 14);
+    el.btnMissionFullscreen.title = active ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+    el.btnMissionFullscreen.classList.toggle('active-toggle', active);
+  }
+
+  function toggleFullscreen() {
+    try {
+      if (isFullscreenActive()) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFn) {
+          const p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } else {
+        const root = document.documentElement;
+        const reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (reqFn) {
+          const p = reqFn.call(root);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      }
+    } catch (err) {
+      // Fullscreen API may be restricted in some embedded mobile browsers
+    }
+    setTimeout(updateFullscreenButton, 80);
+  }
+
+  function setMobileTrackerOpen(open) {
+    mobileTrackerOpen = !!open;
+    if (el.hudShipTracker) {
+      el.hudShipTracker.classList.toggle('tracker-open', mobileTrackerOpen);
+    }
+    if (el.btnToggleTracker) {
+      el.btnToggleTracker.classList.toggle('active-toggle', mobileTrackerOpen);
     }
   }
 
@@ -601,6 +649,26 @@
       toggleMute();
     });
 
+    if (el.btnMissionFullscreen) {
+      el.btnMissionFullscreen.addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.btnMissionFullscreen.blur();
+        window.SoundFX.uiClick();
+        toggleFullscreen();
+      });
+    }
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    if (el.btnToggleTracker) {
+      el.btnToggleTracker.addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.btnToggleTracker.blur();
+        window.SoundFX.uiClick();
+        setMobileTrackerOpen(!mobileTrackerOpen);
+      });
+    }
+
     el.btnMainMenu.addEventListener('click', () => {
       window.SoundFX.uiClick();
       showMainMenu();
@@ -751,6 +819,7 @@
     clearTimeout(radioSignalTimer);
 
     el.hudShipTracker.classList.toggle('tracker-bottom', selectedPhase === 'orbit');
+    setMobileTrackerOpen(false);
     window.SalvageGame.startMission(selectedPhase);
     renderLiveShipTracker();
   }
@@ -1700,13 +1769,16 @@
     el.hudEnergyFill.style.width = `${Math.min(100, Math.max(0, snap.energy)).toFixed(1)}%`;
 
     // 3-Level Active Skill Q
+    const compactMobile = window.innerWidth <= 480;
     const qLvl = snap.timeWarpLevel || 0;
     const qCfg = qLvl > 0 ? window.GameData.ABILITIES.timeWarp.levels[qLvl - 1] : null;
     const qActive = snap.timeWarpTimer > 0;
     const qReady = qCfg && snap.energy >= qCfg.energyCost;
     el.btnSkillQ.className = `ability-btn ${!qCfg ? 'locked' : (qActive ? 'active-skill' : (qReady ? 'ready' : 'low-energy'))}`;
-    el.skillQLabel.textContent = !qCfg ? 'Zaman (Kilitli)' : (qActive ? `Aktif ${snap.timeWarpTimer.toFixed(1)}s` : `Zaman Sv.${qLvl}`);
-    el.skillQCost.textContent = `${qCfg ? qCfg.energyCost : 40} E`;
+    el.skillQLabel.textContent = !qCfg
+      ? (compactMobile ? 'Zaman' : 'Zaman (Kilitli)')
+      : (qActive ? `${snap.timeWarpTimer.toFixed(1)}s` : (compactMobile ? `Zaman S${qLvl}` : `Zaman Sv.${qLvl}`));
+    el.skillQCost.textContent = `${qCfg ? qCfg.energyCost : 40}E`;
 
     // 3-Level Active Skill E
     const eLvl = snap.magneticPulseLevel || 0;
@@ -1714,8 +1786,10 @@
     const hookAirborne = snap.hookState === 'extending' || snap.hookState === 'retracting';
     const eReady = eCfg && snap.energy >= eCfg.energyCost && hookAirborne;
     el.btnSkillE.className = `ability-btn ${!eCfg ? 'locked' : (eReady ? 'ready' : 'low-energy')}`;
-    el.skillELabel.textContent = !eCfg ? 'Manyetik (Kilitli)' : `Manyetik Sv.${eLvl}`;
-    el.skillECost.textContent = `${eCfg ? eCfg.energyCost : 35} E`;
+    el.skillELabel.textContent = !eCfg
+      ? (compactMobile ? 'Manyetik' : 'Manyetik (Kilitli)')
+      : (compactMobile ? `Many. S${eLvl}` : `Manyetik Sv.${eLvl}`);
+    el.skillECost.textContent = `${eCfg ? eCfg.energyCost : 35}E`;
 
     // Bottom-Right Telemetry: Cryo-Pyre Hazard OR Aegis-7 Minefield OR Aethel Stable
     if (snap.hazardType) {

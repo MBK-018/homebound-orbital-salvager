@@ -2413,9 +2413,22 @@ kbd {
   cursor: not-allowed;
 }
 
-.btn-mission-mute {
-  min-width: 34px;
+.btn-mission-mute,
+.btn-mission-icon {
+  min-width: 32px;
+  padding: 5px 7px;
+}
+
+.btn-tracker-toggle {
+  display: none;
   padding: 5px 8px;
+}
+
+.btn-tracker-toggle.active-toggle,
+.btn-mission-icon.active-toggle {
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+  background: rgba(45, 212, 191, 0.14);
 }
 
 /* Non-blocking Atmospheric Radio Signal Box */
@@ -2625,7 +2638,41 @@ kbd {
   line-height: 1.4;
 }
 
-/* ==================== MOBILE PORTRAIT (390x844) & LANDSCAPE (844x390) ==================== */
+/* ==================== MOBILE COLLAPSIBLE TRACKER, NETLIFY SAFE SPACE & PORTRAIT/LANDSCAPE ==================== */
+@media (max-width: 900px), (max-height: 500px) {
+  /* Hide large Ship Build Tracker by default on mobile/compact screens; toggle via Top HUD 'Takip' button */
+  .btn-tracker-toggle {
+    display: inline-flex;
+  }
+
+  .hud-ship-tracker {
+    display: none;
+    pointer-events: auto;
+    width: 196px;
+    top: 8px;
+    right: 8px;
+    z-index: 22;
+    background: rgba(13, 17, 24, 0.96);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  .hud-ship-tracker.tracker-bottom {
+    top: 8px;
+    bottom: auto;
+  }
+
+  .hud-ship-tracker.tracker-open {
+    display: block;
+  }
+
+  /* Reserve 174px x 44px bottom-right safe area for 'Powered by Netlify' badge */
+  .mission-hud-bottom {
+    padding: 4px 176px 4px 10px;
+    min-height: 44px;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 640px) {
   .app-shell {
     padding: 8px 10px 20px;
@@ -2690,8 +2737,8 @@ kbd {
   .mission-hud-top {
     grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
-    padding: 4px 8px;
-    gap: 4px 6px;
+    padding: 4px 7px;
+    gap: 4px 5px;
     min-height: auto;
   }
 
@@ -2704,7 +2751,7 @@ kbd {
   .hud-top-right {
     grid-column: 2;
     grid-row: 1;
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-top-left {
@@ -2714,83 +2761,101 @@ kbd {
   }
 
   .timer-chip-hero {
-    padding: 2px 10px;
+    padding: 2px 9px;
   }
 
   .timer-hero-val {
-    font-size: 1.08rem;
+    font-size: 1.04rem;
   }
 
   .hud-chip {
     padding: 2px 6px;
-    font-size: 0.65rem;
+    font-size: 0.64rem;
     gap: 4px;
   }
 
   .btn-pause kbd,
-  .energy-title small {
+  .energy-title small,
+  .bottom-controls-hint {
     display: none;
   }
 
-  .btn-pause {
-    padding: 4px 8px;
-    font-size: 0.7rem;
+  .btn-pause,
+  .btn-tracker-toggle {
+    padding: 4px 6px;
+    font-size: 0.67rem;
+    gap: 4px;
+  }
+
+  .btn-mission-mute,
+  .btn-mission-icon {
+    min-width: 26px;
+    padding: 4px 5px;
   }
 
   .sandbox-badge-sm {
-    font-size: 0.58rem;
+    font-size: 0.56rem;
     padding: 2px 5px;
   }
 
+  /* Portrait Bottom HUD: Row 1 Energy+Hazard above 44px zone; Row 2 side-by-side Q/E on left with 174px right clear for Netlify */
   .mission-hud-bottom {
-    padding: 5px 8px;
-    gap: 5px 8px;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px 8px 4px 8px;
+    gap: 4px 8px;
     min-height: auto;
   }
 
   .energy-head,
   .hazard-head {
-    font-size: 0.63rem;
+    font-size: 0.62rem;
   }
 
-  .ability-btn {
-    padding: 5px 7px;
-    font-size: 0.68rem;
+  .energy-track,
+  .hazard-track {
+    height: 6px;
+  }
+
+  .bottom-hud-hazard {
+    padding: 2px 6px;
+    gap: 2px;
+  }
+
+  .bottom-hud-skills {
+    grid-column: 1 / -1;
+    order: 3;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-content: flex-start;
+    padding-right: 170px;
+    min-height: 40px;
     gap: 4px;
   }
 
-  .hud-ship-tracker {
-    width: 158px;
-    padding: 6px 8px;
-    top: 6px;
-    right: 6px;
+  .ability-btn {
+    padding: 4px 5px;
+    font-size: 0.62rem;
+    gap: 3px;
+    justify-content: center;
+    min-width: 0;
   }
 
-  .hud-ship-tracker.tracker-bottom {
-    bottom: 6px;
+  .ability-btn .ui-icon {
+    display: none;
   }
 
-  .tracker-header {
+  .ab-key {
+    padding: 1px 4px;
     font-size: 0.6rem;
-    margin-bottom: 3px;
   }
 
-  .tracker-target {
-    font-size: 0.7rem;
-  }
-
-  .tracker-stage {
+  .ab-cost {
     font-size: 0.6rem;
-    margin-bottom: 5px;
-  }
-
-  .tracker-item {
-    font-size: 0.64rem;
-    padding: 2px 5px;
   }
 }
 
-@media (max-height: 460px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) {
   .menu-view {
     min-height: calc(100dvh - 16px);
     padding: 10px 14px;
@@ -2836,25 +2901,25 @@ kbd {
     font-size: 0.64rem;
   }
 
-  /* Mission Landscape HUD: single ultra-compact top & bottom strip so Canvas maximizes vertical height */
+  /* Mission Landscape HUD: ultra-thin single top & bottom rows + 176px bottom-right Netlify clearance */
   .mission-hud-top {
     grid-template-columns: 1fr auto 1fr;
-    min-height: 36px;
-    padding: 3px 10px;
-    gap: 6px;
+    min-height: 34px;
+    padding: 2px 8px;
+    gap: 5px;
   }
 
   .timer-chip-hero {
-    padding: 2px 12px;
+    padding: 1px 11px;
   }
 
   .timer-hero-val {
-    font-size: 1.05rem;
+    font-size: 1.0rem;
   }
 
   .hud-chip {
     padding: 2px 6px;
-    font-size: 0.65rem;
+    font-size: 0.63rem;
   }
 
   .btn-pause kbd,
@@ -2864,28 +2929,36 @@ kbd {
   }
 
   .btn-pause,
-  .btn-mission-mute {
-    padding: 3px 7px;
-    font-size: 0.68rem;
+  .btn-tracker-toggle,
+  .btn-mission-mute,
+  .btn-mission-icon {
+    padding: 3px 6px;
+    font-size: 0.66rem;
+    min-width: 26px;
   }
 
   .mission-hud-bottom {
-    grid-template-columns: minmax(140px, 1fr) auto minmax(150px, 1fr);
-    min-height: 38px;
-    padding: 4px 10px;
-    gap: 10px;
+    grid-template-columns: minmax(115px, 1fr) auto minmax(125px, 1fr);
+    min-height: 44px;
+    padding: 3px 176px 3px 8px;
+    gap: 8px;
   }
 
   .bottom-hud-skills {
     grid-column: auto;
     order: 0;
+    display: flex;
+    flex-direction: row;
     flex-wrap: nowrap;
-    gap: 6px;
+    justify-content: flex-start;
+    padding-right: 0;
+    min-height: 0;
+    gap: 5px;
   }
 
   .energy-head,
   .hazard-head {
-    font-size: 0.64rem;
+    font-size: 0.61rem;
   }
 
   .energy-track,
@@ -2894,43 +2967,18 @@ kbd {
   }
 
   .ability-btn {
-    padding: 4px 8px;
-    font-size: 0.68rem;
-    gap: 5px;
+    padding: 4px 7px;
+    font-size: 0.64rem;
+    gap: 4px;
+  }
+
+  .ability-btn .ui-icon {
+    display: none;
   }
 
   .bottom-hud-hazard {
-    padding: 3px 8px;
-  }
-
-  .hud-ship-tracker {
-    width: 172px;
-    padding: 6px 8px;
-    top: 6px;
-    right: 8px;
-  }
-
-  .hud-ship-tracker.tracker-bottom {
-    bottom: 6px;
-  }
-
-  .tracker-header {
-    font-size: 0.6rem;
-    margin-bottom: 2px;
-  }
-
-  .tracker-target {
-    font-size: 0.7rem;
-  }
-
-  .tracker-stage {
-    font-size: 0.6rem;
-    margin-bottom: 4px;
-  }
-
-  .tracker-item {
-    font-size: 0.64rem;
-    padding: 2px 5px;
+    padding: 2px 7px;
+    gap: 2px;
   }
 }
 

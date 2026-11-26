@@ -3,6 +3,12 @@
 window.SalvageGame = (() => {
   let W = 1280;
   let H = 720;
+  let entityScale = 1.0;
+
+  function computeEntityScale(w, h) {
+    // Keeps desktop 1280x800 at 1.0 while proportionally scaling mobile 390x844 (~0.60) & 844x390 (~0.56)
+    return Math.max(0.54, Math.min(1.0, Math.min(w / 650, h / 540)));
+  }
 
   let canvas = null;
   let ctx = null;
@@ -163,10 +169,14 @@ window.SalvageGame = (() => {
   function getTrackerSafeRect() {
     const tracker = document.getElementById('hudShipTracker');
     if (tracker && canvas) {
+      const style = window.getComputedStyle(tracker);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return { x: W + 999, y: H + 999, w: 0, h: 0 };
+      }
       const tRect = tracker.getBoundingClientRect();
       const cRect = canvas.getBoundingClientRect();
       if (tRect.width > 10 && tRect.height > 10 && cRect.width > 10) {
-        const margin = 26;
+        const margin = Math.round(24 * entityScale);
         return {
           x: (tRect.left - cRect.left) - margin,
           y: (tRect.top - cRect.top) - margin,
@@ -174,6 +184,7 @@ window.SalvageGame = (() => {
           h: tRect.height + margin * 2
         };
       }
+      return { x: W + 999, y: H + 999, w: 0, h: 0 };
     }
     return phase === 'orbit'
       ? { x: W - 266, y: H - 220, w: 266, h: 220 }
@@ -241,25 +252,43 @@ window.SalvageGame = (() => {
 
     const prevW = W;
     const prevH = H;
+    const prevScale = entityScale;
 
     W = newW;
     H = newH;
+    entityScale = computeEntityScale(W, H);
     canvas.width = W;
     canvas.height = H;
+    hook.baseLength = Math.max(18, Math.round(30 * entityScale));
+    if (hook.state === 'swinging') hook.length = hook.baseLength;
 
     hook.originX = Math.round(W / 2);
     if (phase === 'core') {
-      hook.originY = Math.round(Math.max(40, Math.min(118, H * 0.165)));
+      hook.originY = Math.round(Math.max(36, Math.min(118, H * 0.155)));
     } else {
-      hook.originY = Math.round(H - Math.max(40, Math.min(100, H * 0.14)));
+      hook.originY = Math.round(H - Math.max(36, Math.min(100, H * 0.135)));
     }
 
     if (preserveItems && prevW > 0 && prevH > 0 && (newW !== prevW || newH !== prevH)) {
       const sx = newW / prevW;
       const sy = newH / prevH;
-      for (const it of items) { it.x *= sx; it.y *= sy; }
-      for (const m of mines) { m.x *= sx; m.y *= sy; }
-      if (cargoDrone) { cargoDrone.x *= sx; cargoDrone.y *= sy; }
+      const sr = prevScale > 0 ? (entityScale / prevScale) : 1;
+      for (const it of items) {
+        it.x *= sx;
+        it.y *= sy;
+        it.radius = Math.max(9, Math.round(it.radius * sr));
+      }
+      for (const m of mines) {
+        m.x *= sx;
+        m.y *= sy;
+        m.radius = Math.max(10, Math.round(m.radius * sr));
+        m.blastRadius = Math.max(70, Math.round(m.blastRadius * sr));
+      }
+      if (cargoDrone) {
+        cargoDrone.x *= sx;
+        cargoDrone.y *= sy;
+        cargoDrone.radius = Math.max(11, Math.round(cargoDrone.radius * sr));
+      }
       for (const s of stars) { s.x *= sx; s.y *= sy; }
       for (const ap of ambientParticles) { ap.x *= sx; ap.y *= sy; }
       clampEntitiesToSafeBounds();
@@ -522,7 +551,7 @@ window.SalvageGame = (() => {
       color: def.color,
       glow: def.glow,
       shape: def.shape,
-      radius: Math.round(def.radius * scale),
+      radius: Math.max(10, Math.round(def.radius * scale * entityScale)),
       weight: +(def.weight * scale).toFixed(2),
       x,
       y,
@@ -559,7 +588,7 @@ window.SalvageGame = (() => {
         color: '#facc15',
         glow: '#38bdf8',
         shape: 'drone',
-        radius: 23,
+        radius: Math.max(12, Math.round(23 * entityScale)),
         weight: 1.0,
         x: fromLeft ? -36 : W + 36,
         y: droneY,
@@ -605,9 +634,9 @@ window.SalvageGame = (() => {
 
   function placeSparseInCoreBand(defId, isJunk, yMin, yMax, minDist = 92) {
     const passes = [
-      { tries: 110, dist: minDist },
-      { tries: 80, dist: 64 },
-      { tries: 70, dist: 42 }
+      { tries: 110, dist: Math.round(minDist * entityScale) },
+      { tries: 80, dist: Math.round(64 * entityScale) },
+      { tries: 70, dist: Math.round(42 * entityScale) }
     ];
     for (const pass of passes) {
       for (let t = 0; t < pass.tries; t++) {
@@ -620,12 +649,12 @@ window.SalvageGame = (() => {
     }
     // Guaranteed fallback strictly inside ±78° cone & outside tracker
     const tr = getTrackerSafeRect();
-    const padX = Math.min(EDGE_PAD_X, Math.max(40, W * 0.055));
+    const padX = Math.min(EDGE_PAD_X, Math.max(26, W * 0.055));
     const y = yMin + Math.random() * Math.max(18, yMax - yMin);
-    const dy = Math.max(85, y - hook.originY);
+    const dy = Math.max(55, y - hook.originY);
     const maxDx = Math.tan(CONE_HALF_RAD - 0.08) * dy;
     const minX = Math.max(padX, hook.originX - maxDx);
-    const maxX = Math.min(W - padX, hook.originX + maxDx, tr.y <= y && y <= tr.y + tr.h ? tr.x - 26 : W - padX);
+    const maxX = Math.min(W - padX, hook.originX + maxDx, tr.y <= y && y <= tr.y + tr.h ? tr.x - 24 : W - padX);
     const x = minX + Math.random() * Math.max(16, maxX - minX);
     items.push(createFieldItem(defId, isJunk, x, y, 0));
     return true;
@@ -655,16 +684,18 @@ window.SalvageGame = (() => {
     }
 
     // 2. Near & Mid Layer: 6 Titanyum + 3 Atık Kaya (ZERO Hurda Devre!)
-    const nearYMin = hook.originY + 84;
-    const midYMax = Math.max(nearYMin + 40, deepLineY - 22);
+    const nearYMin = hook.originY + Math.round(Math.min(84, H * 0.21));
+    const midYMax = Math.max(nearYMin + 34, deepLineY - Math.round(20 * entityScale));
 
     for (let i = 0; i < 6; i++) placeSparseInCoreBand('titanium', false, nearYMin, midYMax, 88);
-    for (let i = 0; i < 3; i++) placeSparseInCoreBand('slagRock', true, nearYMin, midYMax - 8, 82);
+    for (let i = 0; i < 3; i++) placeSparseInCoreBand('slagRock', true, nearYMin, midYMax - 6, 82);
 
     // 3. Planet 3 (Aegis-7): 6 Unstable Plasma Mines (at least 2 guarding Neutron Alloy front-lines with clean narrow angles!)
     if (planet.mines) {
       const targetMineCount = 6;
       const neutronItems = items.filter(it => it.matId === 'neutronAlloy');
+      const mineR = Math.max(11, Math.round(22 * entityScale));
+      const mineBlastR = Math.max(78, Math.round(145 * entityScale));
 
       // Helper: verify mine does not overlap items/mines and leaves a clean firing ray to guarded Neutron Alloy
       function isMineSpotValid(mx, my, itemClearance, mineClearance, guardedItem = null) {
@@ -676,14 +707,14 @@ window.SalvageGame = (() => {
           if (Math.hypot(m.x - mx, m.y - my) < mineClearance) return false;
         }
         if (guardedItem) {
-          // Ensure direct line-of-sight ray from rig to guarded Neutron Alloy stays clear (>= 38px)
+          // Ensure direct line-of-sight ray from rig to guarded Neutron Alloy stays clear
           const vx = guardedItem.x - hook.originX;
           const vy = guardedItem.y - hook.originY;
           const lenSq = vx * vx + vy * vy || 1;
           const t = Math.max(0, Math.min(1, ((mx - hook.originX) * vx + (my - hook.originY) * vy) / lenSq));
           const projX = hook.originX + vx * t;
           const projY = hook.originY + vy * t;
-          if (Math.hypot(mx - projX, my - projY) < 38) return false;
+          if (Math.hypot(mx - projX, my - projY) < Math.round(38 * entityScale)) return false;
         }
         return true;
       }
@@ -702,19 +733,19 @@ window.SalvageGame = (() => {
         for (let attempt = 0; attempt < 48; attempt++) {
           const side = attempt % 2 === 0 ? 1 : -1;
           const angOff = side * (0.14 + Math.random() * 0.09); // ~8°–13° narrow clean corridor
-          const distOff = 44 + Math.random() * 34; // slightly in front of Neutron Alloy
-          const candDist = Math.max(120, baseDist - distOff);
+          const distOff = (44 + Math.random() * 34) * entityScale; // slightly in front of Neutron Alloy
+          const candDist = Math.max(Math.round(110 * entityScale), baseDist - distOff);
           const mx = hook.originX + Math.cos(baseAng + angOff) * candDist;
           const my = hook.originY + Math.sin(baseAng + angOff) * candDist;
-          if (isMineSpotValid(mx, my, 36, 66, nItem)) {
+          if (isMineSpotValid(mx, my, Math.round(36 * entityScale), Math.round(66 * entityScale), nItem)) {
             mines.push({
               uid: nextItemUid++,
               type: 'plasma',
               x: mx,
               y: my,
               vx: 0,
-              radius: 22,
-              blastRadius: 145,
+              radius: mineR,
+              blastRadius: mineBlastR,
               pulse: Math.random() * Math.PI * 2
             });
             guardPlaced++;
@@ -726,11 +757,11 @@ window.SalvageGame = (() => {
       }
 
       // Remaining mines across mid/deep corridor up to 6 total
-      const mineMinY = hook.originY + 125;
-      const mineMaxY = H - padY - 24;
+      const mineMinY = hook.originY + Math.round(Math.min(125, H * 0.28));
+      const mineMaxY = H - padY - Math.round(22 * entityScale);
       while (mines.length < targetMineCount) {
         let placed = false;
-        for (const dist of [78, 54, 36]) {
+        for (const dist of [Math.round(78 * entityScale), Math.round(54 * entityScale), Math.round(36 * entityScale)]) {
           for (let t = 0; t < 75; t++) {
             const pt = sampleReachableCorePoint(mineMinY, mineMaxY);
             if (isPointInSafeSpawnArea(pt.x, pt.y) && isWithinHookCone(pt.x, pt.y) && isSpotFree(pt.x, pt.y, dist)) {
@@ -740,8 +771,8 @@ window.SalvageGame = (() => {
                 x: pt.x,
                 y: pt.y,
                 vx: 0,
-                radius: 22,
-                blastRadius: 145,
+                radius: mineR,
+                blastRadius: mineBlastR,
                 pulse: Math.random() * Math.PI * 2
               });
               placed = true;
@@ -837,8 +868,8 @@ window.SalvageGame = (() => {
           x,
           y: Math.min(hardBottomLimit, el.y),
           vx: el.vx,
-          radius: 21,
-          blastRadius: 120,
+          radius: Math.max(11, Math.round(21 * entityScale)),
+          blastRadius: Math.max(66, Math.round(120 * entityScale)),
           pulse: Math.random() * Math.PI * 2
         });
       });
@@ -1526,10 +1557,12 @@ window.SalvageGame = (() => {
       }
 
       // Check Aegis-7 Mine Collisions first!
+      const mineHitPad = Math.max(10, Math.round(17 * entityScale));
+      const itemHitPad = Math.max(12, Math.round(20 * entityScale));
       let hitMine = false;
       for (let i = mines.length - 1; i >= 0; i--) {
         const m = mines[i];
-        if (Math.hypot(tip.x - m.x, tip.y - m.y) <= m.radius + 17) {
+        if (Math.hypot(tip.x - m.x, tip.y - m.y) <= m.radius + mineHitPad) {
           mines.splice(i, 1);
           handleMineHit(m);
           hitMine = true;
@@ -1541,7 +1574,7 @@ window.SalvageGame = (() => {
         // Check Orbit Rare Event: Fast Cargo Drone
         if (cargoDrone && hook.caughtItems.length < capacity) {
           const dDist = Math.hypot(tip.x - cargoDrone.x, tip.y - cargoDrone.y);
-          if (dDist <= cargoDrone.radius + 22) {
+          if (dDist <= cargoDrone.radius + itemHitPad + 2) {
             const caughtDrone = cargoDrone;
             cargoDrone = null;
             hook.caughtItems.push(caughtDrone);
@@ -1566,7 +1599,7 @@ window.SalvageGame = (() => {
           if (hook.caughtItems.length >= capacity) break;
           const it = items[i];
           const dist = Math.hypot(tip.x - it.x, tip.y - it.y);
-          if (dist <= it.radius + 20) {
+          if (dist <= it.radius + itemHitPad) {
             items.splice(i, 1);
             if (it.shiningTimer > 0) {
               it.yieldMultiplier = 2;
@@ -2205,7 +2238,7 @@ window.SalvageGame = (() => {
       ctx.translate(m.x, m.y);
 
       // Compact, accurate real-contact warning frame (no giant confusing blast-radius circle!)
-      const contactR = m.radius + 11;
+      const contactR = m.radius + Math.max(6, Math.round(11 * entityScale));
       ctx.save();
       ctx.rotate(elapsed * (isPlasma ? 0.55 : -0.75) + m.pulse);
       ctx.strokeStyle = isPlasma
@@ -2922,22 +2955,22 @@ window.SalvageGame = (() => {
           let oy = 0;
           if (count === 2) {
             const perp = hook.angle + Math.PI / 2;
-            const side = idx === 0 ? -15 : 15;
-            ox = Math.cos(perp) * side + Math.cos(hook.angle) * 14;
-            oy = Math.sin(perp) * side + Math.sin(hook.angle) * 14;
+            const side = (idx === 0 ? -15 : 15) * entityScale;
+            ox = Math.cos(perp) * side + Math.cos(hook.angle) * (14 * entityScale);
+            oy = Math.sin(perp) * side + Math.sin(hook.angle) * (14 * entityScale);
           } else if (count >= 3) {
             const perp = hook.angle + Math.PI / 2;
             const offsets = [
-              { s: -18, f: 11 },
-              { s: 18, f: 11 },
-              { s: 0, f: 27 }
+              { s: -18 * entityScale, f: 11 * entityScale },
+              { s: 18 * entityScale, f: 11 * entityScale },
+              { s: 0, f: 27 * entityScale }
             ];
-            const o = offsets[idx] || { s: 0, f: 14 };
+            const o = offsets[idx] || { s: 0, f: 14 * entityScale };
             ox = Math.cos(perp) * o.s + Math.cos(hook.angle) * o.f;
             oy = Math.sin(perp) * o.s + Math.sin(hook.angle) * o.f;
           } else {
-            ox = Math.cos(hook.angle) * 15;
-            oy = Math.sin(hook.angle) * 15;
+            ox = Math.cos(hook.angle) * (15 * entityScale);
+            oy = Math.sin(hook.angle) * (15 * entityScale);
           }
           drawMaterialIcon(tip.x + ox, tip.y + oy, it, 0.85);
         });
@@ -2947,6 +2980,7 @@ window.SalvageGame = (() => {
       ctx.save();
       ctx.translate(tip.x, tip.y);
       ctx.rotate(hook.angle);
+      ctx.scale(entityScale, entityScale);
 
       // Blast Shield Lv 3 subtle teal energy ring
       if (blastShieldArmor > 0) {
@@ -3052,6 +3086,7 @@ window.SalvageGame = (() => {
     // Industrial Salvage Turret Base
     ctx.save();
     ctx.translate(hook.originX + recoilX, hook.originY + recoilY);
+    ctx.scale(entityScale, entityScale);
     const flip = phase === 'orbit' ? 1 : -1;
 
     ctx.fillStyle = '#161b24';
