@@ -641,5 +641,12 @@
   <script src="js/cutscenes.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
+  <script>
+    if (new URLSearchParams(window.location.search).get('devbot') === '1') {
+      var s = document.createElement('script');
+      s.src = 'js/devBot.js';
+      document.body.appendChild(s);
+    }
+  </script>
 </body>
 </html>
