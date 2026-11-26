@@ -355,7 +355,7 @@ window.I18n = (() => {
     en: {
       // Main Menu
       menu_badge: 'DEEP SPACE SALVAGE PROTOCOL // MK.V',
-      menu_tagline: 'Extract rare minerals from three planetary cores and lost ship tech from orbit; upgrade your claw, shields, and abilities to initiate the Homebound Hyper-Jump.',
+      menu_tagline: 'Extract rare minerals from three planetary cores and lost ship tech from orbit; upgrade your claw, shields, and abilities to initiate the ORBITWELD hyper-jump home.',
       menu_continue: 'Continue',
       menu_continue_none: 'Continue (No Save)',
       menu_new_game: 'New Game',
@@ -412,7 +412,7 @@ window.I18n = (() => {
       ship_completed: '{ship} Complete',
       ship_jump_cryo: 'Jump to Cryo-Pyre',
       ship_jump_aegis: 'Jump to Aegis-7',
-      ship_jump_home: 'Launch Homebound Jump',
+      ship_jump_home: 'Launch Return Jump',
       ship_lock_mk2: 'Complete the Escape Pod (Mk.I) on Aethel first.',
       ship_lock_mk3: 'Complete the Interstellar Shuttle (Mk.II) on Cryo-Pyre first.',
       ship_build_hint: 'Ship construction primarily requires Orbit tech plus Core armor metals.',
@@ -467,7 +467,7 @@ window.I18n = (() => {
       btn_no_element: 'No Element',
 
       // Star Map
-      starmap_title: 'Star Map (3 Planets + Homebound)',
+      starmap_title: 'Star Map (3 Planets + Return Home)',
       starmap_sub: 'Travel freely between unlocked planets anytime to gather missing elements with your upgraded claw.',
       planet_active: 'ACTIVE LOCATION',
       planet_travel: 'Travel Here',
@@ -477,7 +477,7 @@ window.I18n = (() => {
       planet_orbit_lbl: 'Orbit: Scrap Circuit, {mat}',
       map_locked: 'LOCKED',
       map_here: '[CURRENT]',
-      map_home: 'HOMEBOUND',
+      map_home: 'RETURN HOME',
       map_home_ready: 'Ready to Jump',
       map_home_req: 'Mk.III Ship Required',
       map_mk1_req: 'Mk.I Pod Required',
@@ -522,7 +522,7 @@ window.I18n = (() => {
       tracker_header: 'SHIP BUILD TRACKER',
       tracker_all_built: 'All Ships Complete!',
       tracker_mk3_ready: 'Hyper-Jump Ship (Mk.III) Ready',
-      tracker_home_ready: 'HOMEBOUND READY',
+      tracker_home_ready: 'RETURN JUMP READY',
       tracker_hangar_ready: 'READY IN HANGAR',
       tracker_stage: 'Stage {cur}/{total}: {name}',
 
@@ -555,12 +555,12 @@ window.I18n = (() => {
 
       // Warp & Finale
       warp_eyebrow: 'HYPER-JUMP DRIVE ENGAGED',
-      warp_home_title: 'HOMEBOUND COURSE',
+      warp_home_title: 'RETURN HOME COURSE',
       warp_home_sub: 'Hyper-jump drive at maximum output... Heading home!',
       warp_planet_title: 'PLANET {index}: {name}',
       warp_planet_sub: 'Approaching orbit...',
       finale_badge: 'HYPER-JUMP COMPLETE // WELCOME HOME',
-      finale_title: 'HOMEBOUND ACHIEVED!',
+      finale_title: 'RETURN HOME ACHIEVED!',
       finale_story: "You survived Aethel's abandoned mines, Cryo-Pyre's frozen orbit and magma depths, and Aegis-7's mined fleet graveyard. As the <strong>Hyper-Jump Ship (Mk.III)</strong> glides through the atmosphere, the blue lights of home appear on the horizon.",
       finale_continue: 'Continue Playing',
       finale_menu: 'Main Menu',
@@ -603,10 +603,10 @@ window.I18n = (() => {
       modal_run_btn: 'Continue in Hangar',
       modal_sb_warp_eyebrow: 'SANDBOX TEST TOOL',
       modal_sb_warp_title: 'Test Warp & Finale',
-      modal_sb_warp_body: 'Preview any hyper-jump cinematic or the Homebound Finale screen without affecting your story save:',
+      modal_sb_warp_body: 'Preview any hyper-jump cinematic or the ORBITWELD Finale screen without affecting your story save:',
       modal_sb_mk1: 'Mk.I - Cryo-Pyre Warp',
       modal_sb_mk2: 'Mk.II - Aegis-7 Warp',
-      modal_sb_mk3: 'Mk.III - Homebound Finale',
+      modal_sb_mk3: 'Mk.III - Return Home Finale',
 
       // Settings Modal
       settings_eyebrow: 'SYSTEM CONFIGURATION',
@@ -741,7 +741,7 @@ window.I18n = (() => {
       },
       mk3: {
         name: 'Hyper-Jump Ship (Mk.III)',
-        description: 'Final salvation vessel uniting all three planets\' tech for the Homebound hyper-jump.'
+        description: 'Final salvation vessel uniting all three planets\' tech for the hyper-jump home.'
       }
     },
     stages: {
@@ -754,7 +754,7 @@ window.I18n = (() => {
       mk3_hull: 'Neutron-Reinforced Main Hull',
       mk3_nav: 'Quantum Route & Star Matrix',
       mk3_reactor: 'Tri-Planet Fusion Reactor',
-      mk3_warp: 'Hyper-Jump Drive (Homebound)'
+      mk3_warp: 'Hyper-Jump Drive (Return Home)'
     },
     upgrades: {
       multiGrab: {
@@ -845,7 +845,7 @@ window.I18n = (() => {
       minefield_master: { name: 'Minefield Master', desc: 'Finish a run on Aegis-7 without hitting any mine.' },
       loot_hunter: { name: 'Bounty Hunter', desc: 'Catch a Fast Cargo Drone or a Shining Crystal Vein.' },
       full_clear: { name: 'Full Clear', desc: 'Collect every salvageable item on a map before time runs out.' },
-      homebound: { name: 'Homebound', desc: 'Complete Mk.III and reach the Homebound Finale screen.' }
+      homebound: { name: 'Return Home', desc: 'Complete Mk.III and reach the ORBITWELD Finale screen.' }
     }
   };
 

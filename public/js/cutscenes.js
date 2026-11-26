@@ -259,7 +259,7 @@ window.TerminalCutscenes = (() => {
           {
             type: 'hyperwarp',
             duration: 2500,
-            label: 'HYPER-JUMP ENGAGED // HOMEBOUND VECTOR LOCKED',
+            label: 'HYPER-JUMP ENGAGED // RETURN VECTOR LOCKED',
             nextHeader: 'DEEP SPACE COMMS // HOME BASE LINK'
           },
           {

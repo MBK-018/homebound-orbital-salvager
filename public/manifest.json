@@ -1,7 +1,7 @@
 {
-  "name": "Homebound: Orbital Salvager",
-  "short_name": "Homebound",
-  "description": "Deep-space industrial salvage and ship-building arcade game across three hostile planets.",
+  "name": "ORBITWELD",
+  "short_name": "ORBITWELD",
+  "description": "ORBITWELD — Deep-space industrial salvage and ship-building arcade game across three hostile planets.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
